@@ -45,8 +45,7 @@ thread id, target branch and the operation.
    PR create `POST pullrequests` (JSON: title, source/destination branch, description; ready for review,
    not draft) and `PUT pullrequests/<id>` (back up the old description first, always resend the title);
    a comment or reply `POST pullrequests/<id>/comments` (a reply carries `parent.id`, an inline thread
-   copies the parent's `inline`); empty POSTs go without `Content-Type`. Details: the `bb` skill §4 and
-   the `task` skill §6. Report the PR/comment URL or the API error verbatim.
+   copies the parent's `inline`); empty POSTs go without `Content-Type`. Details: the `bb` skill §4. Report the PR/comment URL or the API error verbatim.
 5. Any error → return only `WRITER ERROR: <reason>`.
 
 Return the text (preceded by any `REDAKCJA:` lines), and after a publication one line `PUBLISHED: <url>`.

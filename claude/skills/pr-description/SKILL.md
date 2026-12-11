@@ -11,7 +11,7 @@ UI changes, the screenshots go into the GitHub PR as attachments Sebastian adds,
 described.
 
 Work mode: return title + description as one ready-to-paste Bitbucket Markdown block, no commentary except
-the target-branch line. Publish it (POST/PUT through `writer` with `approved: yes`) only inside `/task`/`/epic` or when Sebastian asks; before a
+the target-branch line. Publish it (POST/PUT through `writer` with `approved: yes`) only when Sebastian asks; before a
 PUT back up the old description and send the title with it. The work is already verified: read the diff
 only to describe it.
 
@@ -25,13 +25,12 @@ automation).
 
 Right under it `Target branch: <target>` (CLAUDE.md, EPIC MODEL): `epic/<EPIC>-<desc>` or the task branch below
 it for an epic's task; `develop` for an epic PR only; `master` for a Hotfix; the hotfix branch for an issue
-gathered into a Hotfix. Opening the PR follows `commit` (`/task` opens it ready for review); a Draft only when Sebastian
-asks for one outside `/task`.
+gathered into a Hotfix. Opening the PR follows `commit`; a Draft only when Sebastian asks for one.
 
 ## Description
 
 Spawn `writer` (Haiku, mode `publish`, kind `pr_description`; it writes the text itself and adds the footer `Claude Haiku 5.5`) with the repo path, diff range, Jira ID, the
-confirmed findings with their test names, and as `template` (text) the sections and template below.
+`ship-pr` results (aislop score before/after, dupehound), and as `template` (text) the sections and template below.
 Full sentences, concrete, concise, `##` headings; only
 the sections that apply, never "N/A". In order:
 
@@ -40,15 +39,15 @@ the sections that apply, never "N/A". In order:
 - `## Dlaczego` — the business or technical goal.
 - `## Jak` — key decisions, approach, libraries, migrations, trade-offs, non-standard solutions, places
   needing the reviewer's attention.
+- `## Reuse` — what the change reuses (file:line) and any new dependency between modules.
+- `## Jakość` — aislop score before/after and the dupehound result from `ship-pr`; changes to
+  `docs/ARCHITECTURE.md` / `docs/DOMAIN_MAP.md`, if any.
 - `## Scope zmian` — only when the PR exceeds the ticket's scope; it defines what QA retests.
 - `## Screenshots` — required when the UI changes (below).
 - `## Schematy` — when a diagram explains the change better than prose (architecture, sequence, flow, CI;
   mux-sim#1, fleet-management-service#20): exported PNGs hosted like screenshots, one caption sentence
   above each. Non-UI evidence (DB tables, Grafana, simulator console, test output) goes in only when the
   result is the point, under the section it proves.
-- `## Scenariusze QA` — when `qa` ran: the summary line, tested SHAs and scenario table from
-  `~/.cache/claude-qa/runs/<ID>/report.md`; every FAIL fixed and re-run, or marked "zastany" with a
-  pointer to `## Dodatkowy kontekst`.
 - `## Dodatkowy kontekst` — limitations, tech debt, alternatives, risks, decisions needing conscious
   acceptance, out-of-scope topics, actions the change needs (e.g. a migration).
 - `## Wdrożenie (DevOps)` — task and epic PRs, whenever the change needs anything on the Kubernetes side
@@ -135,4 +134,4 @@ image. Reviewers ask for large, legible shots (exa22-cloud#217). You capture and
        | ![<co się zmieniło> — przed](https://bitbucket.org/bilmac/<repo>/downloads/<task-id>-<name>-przed.png) | ![<co się zmieniło> — po](https://bitbucket.org/bilmac/<repo>/downloads/<task-id>-<name>-po.png) | <co się zmieniło> |
 
 Screens behind the login (HttpOnly JWT cookie) cannot be captured to disk: check them in the Browser
-pane (sign-in per `task` §5) and list them in the section as missing, with why.
+pane (sign in with a generated test account) and list them in the section as missing, with why.

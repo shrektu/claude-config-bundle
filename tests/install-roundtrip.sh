@@ -171,7 +171,7 @@ for a in $RETIRED_AGENTS; do
 done
 CHECKS=$((CHECKS + 1))
 AGENTS_LEFT=$(cd "$H1/.claude/agents" && ls | LC_ALL=C sort | tr '\n' ' ')
-[ "$AGENTS_LEFT" = "codex-runner.md gemini-review-runner.md implementer.md plan-gate-runner.md reviewer-opus.md ui-writer.md writer.md " ] || fail "agents left after install: $AGENTS_LEFT"
+[ "$AGENTS_LEFT" = "atlassian.md codex-runner.md implementer.md reviewer-opus.md scout.md ui-writer.md writer.md " ] || fail "agents left after install: $AGENTS_LEFT"
 check_grep "$WORK/install1.log" "for t in tdd-guard " "install log: post-install hint runs the tdd-guard matrix"
 check_grep "$WORK/install1.log" " comment-guard " "install log: post-install hint runs the comment-guard matrix"
 check_grep "$WORK/install1.log" "test_codex_worker.py" "install log: post-install hint names the worker test"
@@ -181,7 +181,7 @@ check_file "$ROOT/claude/mcp/agy-worker/agy_worker.py"
 check_file "$H1/.claude/mcp/agy-worker/agy_worker.py"
 check_file "$H1/.claude/mcp/agy-worker/requirements-dev.txt"
 check_file "$H1/.claude/mcp/agy-worker/allowed-remotes.txt"
-for skill in parallel epic ui-texts; do check_file "$H1/.claude/skills/$skill/SKILL.md"; done
+for skill in commit ship-pr ui-texts; do check_file "$H1/.claude/skills/$skill/SKILL.md"; done
 
 for f in prompts/haiku-task.md prompts/codex-review.md skills/orchestrate agents/sonnet-worker.md \
          agents/claude-reviewer.md agents/haiku-worker.md; do
@@ -212,7 +212,7 @@ settings = json.load(open(sys.argv[1]))
 bundle = json.load(open(sys.argv[2]))
 home = sys.argv[3]
 problems = []
-if settings.get("model") != "opus[1m]":
+if settings.get("model") != bundle.get("model"):
     problems.append(f"model={settings.get('model')!r}")
 if settings.get("effortLevel") != "high":
     problems.append(f"effortLevel={settings.get('effortLevel')!r}")
@@ -327,7 +327,7 @@ if [ "$PINNED_STATUS" != 3 ]; then fail "export refuses a machine-specific sheba
 check_grep "$WORK/export-pinned.log" "claude/bin/habits" "pinned-shebang export log names claude/bin/habits"
 check_gone "$PINNED_EXPORTED.tar.gz"
 
-check_file "$EXPORTED/claude/templates/rules-standards.md"
+check_file "$EXPORTED/claude/templates/implementer.md"
 
 mkdir -p "$EXPORTED/claude/bin/__pycache__" "$EXPORTED/claude/hooks/__pycache__"
 printf 'stale' > "$EXPORTED/claude/bin/__pycache__/probe.cpython-314.pyc"
@@ -341,11 +341,11 @@ while IFS= read -r -d '' file; do
   [ "$rel" = "mcp-servers.json" ] && continue
   check_file "$H2/.claude/$rel"
 done < <(find "$EXPORTED/claude" -path '*/__pycache__' -prune -o -type f ! -name '*.pyc' -print0)
-check_file "$H2/.claude/templates/rules-standards.md"
+check_file "$H2/.claude/templates/implementer.md"
 check_file "$H2/.claude/hooks/git-policy.py"
 check_file "$H2/.claude/bundle/retire.json"
 check_file "$H2/.claude/hooks/tdd-guard.py"
-check_grep "$H2/.claude/settings.json" "$H2/.claude/hooks/delegation-guard.py" "second home: rendered path"
+check_grep "$H2/.claude/settings.json" "$H2/.claude/hooks/git-guard.py" "second home: rendered path"
 check_grep "$WORK/install3.log" "mode: work (default; set env CLAUDE_MODE=personal on a private machine)" "fresh home: work mode line"
 CHECKS=$((CHECKS + 1))
 if grep -qF CLAUDE_MODE "$H2/.claude/settings.json"; then fail "fresh home got a CLAUDE_MODE key"; fi

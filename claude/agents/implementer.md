@@ -36,6 +36,4 @@ nothing yourself, and you never judge or shorten its report.
 
 ## Stop hook
 
-A stop hook that sends you back (an uncovered edit) → one more run in the same session, its message =
-the hook text verbatim; then step 5. Lint-strict and habits violations are not yours: the orchestrator
-sends them to `cleanup`, so you only report them. Nothing else of your own.
+A stop hook that sends you back → one more run in the same session, its message = the hook text verbatim; then step 5. Nothing else of your own.

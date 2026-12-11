@@ -13,7 +13,6 @@
       "Agent(reviewer-opus)",
       "Agent(atlassian)",
       "Agent(scout)",
-      "Agent(cleanup)",
       "Agent(writer)",
       "Agent(ui-writer)",
       "mcp__codex-worker__*",
@@ -40,12 +39,6 @@
           },
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/verify-guard.py",
-            "timeout": 10,
-            "statusMessage": "verify-guard"
-          },
-          {
-            "type": "command",
             "command": "python3 __HOME__/.claude/hooks/git-policy.py",
             "timeout": 10,
             "statusMessage": "git-policy"
@@ -54,14 +47,7 @@
       },
       {
         "matcher": "Edit|Write|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/tdd-guard.py",
-            "timeout": 10,
-            "statusMessage": "tdd-guard"
-          }
-        ]
+        "hooks": []
       },
       {
         "matcher": "Read",
@@ -76,14 +62,7 @@
       },
       {
         "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/delegation-guard.py",
-            "timeout": 10,
-            "statusMessage": "delegation-guard"
-          }
-        ]
+        "hooks": []
       },
       {
         "matcher": "mcp__codex-worker__.*",
@@ -120,38 +99,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/session-start-marker.py",
-            "timeout": 10,
-            "statusMessage": "session-start-marker"
-          },
-          {
-            "type": "command",
             "command": "bash -c 'root=$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel 2>/dev/null) || exit 0; cd \"$root\" && AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook baseline >/dev/null 2>&1; exit 0'",
             "timeout": 120,
             "statusMessage": "aislop baseline"
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "__HOME__/.claude/bin/habits list --repo \"$CLAUDE_PROJECT_DIR\"",
-            "timeout": 10,
-            "statusMessage": "habits"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/subagent-verify-check.py",
-            "timeout": 10,
-            "statusMessage": "subagent-verify-check"
           }
         ]
       }

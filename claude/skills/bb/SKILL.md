@@ -47,8 +47,8 @@ description: Work mode only (skip where CLAUDE_MODE=personal). Bitbucket sweep �
 
 Every thread without his reply: reproduce first (open file:line, run the test or command), then decide.
 
-- **valid** → fix it per its class in CLAUDE.md (behaviour through `implementer`, XS too; cleanliness remarks through `cleanup`; that class's TDD
-  ladder and review set before the push). The fix goes to the owner branch: in a PR stack, a remark on an
+- **valid** → fix it per its class in CLAUDE.md (behaviour through `implementer`; cleanliness remarks through the
+  `code-simplifier` agent; `ship-pr` before the push). The fix goes to the owner branch: in a PR stack, a remark on an
   inherited file is fixed in the lowest PR that changes it, then merged up the stack. Land it as `git
   commit --fixup` + autosquash + `--force-with-lease`; the reply gives the post-autosquash SHA and branch.
   On a `hotfix/*` PR: a new commit, push without force, and not at all without Sebastian once its RC tag
@@ -60,9 +60,6 @@ Every thread without his reply: reproduce first (open file:line, run the test or
 - One reply per thread.
 - Never resolve a thread (§ 0), the bot's included: after the fix is pushed or the reasoned reply is
   posted, the bot resolves its own thread and people resolve theirs.
-
-**Habit.** Each remark judged valid goes through the `review` skill's "Habits" step (ref
-`<repo>#<pr>/<thread-id>`, reviewer = its author); an invalid one never does.
 
 ## 2. Others' PRs
 

@@ -38,7 +38,18 @@
     "bin/ai-review-gate",
     "bin/test_ai_review_gate.py",
     "bin/review-checkpoint",
-    "agents/flash-review-runner.md"
+    "agents/flash-review-runner.md",
+    "skills/task",
+    "skills/review",
+    "skills/epic",
+    "skills/parallel",
+    "skills/repo-standards",
+    "skills/delegate",
+    "skills/qa",
+    "agents/cleanup.md",
+    "templates/rules-standards.md",
+    "agents/plan-gate-runner.md",
+    "agents/gemini-review-runner.md"
   ],
   "settings": {
     "env": [
@@ -54,7 +65,13 @@
       "Agent(commander-opus)",
       "Agent(implementer-strong)",
       "Write(/__HOME__/.claude/hooks/**)",
-      "Agent(flash-review-runner)"
+      "Agent(flash-review-runner)",
+      "Agent(cleanup)",
+      "Agent(plan-gate-runner)",
+      "Agent(gemini-review-runner)"
+    ],
+    "hooks": [
+      "SubagentStop"
     ]
   }
 }

@@ -1,4 +1,6 @@
 version: 1
+engines:
+  format: false
 quality:
   maxFileLoc: 1000
 rules:
@@ -30,8 +32,6 @@ rules:
   complexity/function-too-long: warning
   complexity/deep-nesting: warning
   complexity/too-many-params: warning
-  import-order: warning
-  python-formatting: "off"
 overrides:
   - files: ["**/*.c", "**/*.h"]
     rules:
