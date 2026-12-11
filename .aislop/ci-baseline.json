@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "ai-slop/python-range-len-loop",
+      "engine": "ai-slop",
+      "file": "claude/bin/magic_numbers.py",
+      "fingerprint": "1136b2d3ffb69ea3",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-range-len-loop",
+      "engine": "ai-slop",
+      "file": "claude/bin/script_habits.py",
+      "fingerprint": "1fc3f0f9cf2be00c",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/codex-gate-test.py",
+      "fingerprint": "0f27b0fe486ab0af",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hardcoded-url",
+      "engine": "ai-slop",
+      "file": "claude/hooks/comment-guard-test.py",
+      "fingerprint": "0681ee104de4b213",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/git-guard-test.py",
+      "fingerprint": "747c0bc6e527ff70",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-guard.py",
+      "fingerprint": "1a76f68d87d7185a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-guard.py",
+      "fingerprint": "592ad68f9208bf8f",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-guard.py",
+      "fingerprint": "6a6e814f4960c0cd",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-guard.py",
+      "fingerprint": "94d35a4e50033b20",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "claude/hooks/git-policy-test.py",
+      "fingerprint": "2c4c5b0ebed3de9b",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "claude/hooks/git-policy-test.py",
+      "fingerprint": "af819a6a2e7df037",
+      "count": 1
+    },
+    {
+      "rule": "complexity/function-too-long",
+      "engine": "code-quality",
+      "file": "claude/hooks/git-policy-test.py",
+      "fingerprint": "b581d718c0853b1b",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "261e287cc1098748",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "5177b9eeff7a87f5",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "7b42e6a1f110e47c",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "97e95e42c307e6cb",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "c174096467b7910a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "d0bd447d90da0eea",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "d6b180aa1102b69a",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "d727f7668f424fd0",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "d9ee385f65f614df",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-repetitive-dispatch",
+      "engine": "ai-slop",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "dae3ebbc3a318c60",
+      "count": 1
+    },
+    {
+      "rule": "complexity/file-too-large",
+      "engine": "code-quality",
+      "file": "claude/hooks/git-policy.py",
+      "fingerprint": "message:f0d194b7e90d96a1",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/payload-probe-test.py",
+      "fingerprint": "65133079c0e4d00b",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/read-guard-test.py",
+      "fingerprint": "de581cb7d7f54a52",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/repo-facts-test.py",
+      "fingerprint": "880310223acde7c2",
+      "count": 1
+    },
+    {
+      "rule": "ruff/F821",
+      "engine": "lint",
+      "file": "claude/hooks/standards-gate.py",
+      "fingerprint": "dfa3cf6eae44f778",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "claude/hooks/subagent-verify-check-test.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/subagent-verify-check-test.py",
+      "fingerprint": "880310223acde7c2",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "claude/hooks/subagent-verify-check.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "claude/hooks/tdd-guard-test.py",
+      "fingerprint": "4e3de57d94b5f54b",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/tdd-guard-test.py",
+      "fingerprint": "ab28f7340ed89718",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/swallowed-exception",
+      "engine": "ai-slop",
+      "file": "claude/hooks/tdd-guard.py",
+      "fingerprint": "4e6d523f491a1cde",
+      "count": 3
+    },
+    {
+      "rule": "ai-slop/meta-comment",
+      "engine": "ai-slop",
+      "file": "claude/hooks/verify-guard-test.py",
+      "fingerprint": "d16444dc5251bb33",
+      "count": 1
+    },
+    {
+      "rule": "ruff/I001",
+      "engine": "lint",
+      "file": "claude/hooks/verify-guard-test.py",
+      "fingerprint": "0f27b0fe486ab0af",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hallucinated-import",
+      "engine": "ai-slop",
+      "file": "claude/mcp/agy-worker/agy_prompts.py",
+      "fingerprint": "b6ae3d41a483aa16",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hallucinated-import",
+      "engine": "ai-slop",
+      "file": "claude/mcp/agy-worker/agy_reports.py",
+      "fingerprint": "8b29efa95580abc3",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hallucinated-import",
+      "engine": "ai-slop",
+      "file": "claude/mcp/agy-worker/agy_runner.py",
+      "fingerprint": "88e039bdc364f14b",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/hallucinated-import",
+      "engine": "ai-slop",
+      "file": "claude/mcp/agy-worker/agy_worker.py",
+      "fingerprint": "620a30c9fc2800fa",
+      "count": 1
+    },
+    {
+      "rule": "ai-slop/python-chained-dict-get",
+      "engine": "ai-slop",
+      "file": "claude/skills/av01-leds/scripts/av01_led_layout.py",
+      "fingerprint": "710ba3fb1735103a",
+      "count": 1
+    }
+  ]
+}

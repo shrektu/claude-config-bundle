@@ -1,0 +1,45 @@
+version: 1
+quality:
+  maxFileLoc: 1000
+rules:
+  ai-slop/narrative-comment: error
+  ai-slop/trivial-comment: error
+  ai-slop/meta-comment: error
+  ai-slop/hardcoded-url: error
+  ai-slop/hardcoded-id: error
+  ai-slop/python-print-debug: error
+  ai-slop/console-leftover: error
+  ai-slop/python-bare-except: error
+  ai-slop/python-broad-except: error
+  ai-slop/swallowed-exception: error
+  ai-slop/silent-recovery: error
+  ai-slop/redundant-try-catch: error
+  ai-slop/unused-import: error
+  ai-slop/todo-stub: error
+  ai-slop/empty-function: error
+  ai-slop/python-mutable-default: error
+  code-quality/unused-declaration: error
+  ai-slop/python-isinstance-ladder: warning
+  ai-slop/python-repetitive-dispatch: warning
+  ai-slop/thin-wrapper: warning
+  ai-slop/generic-naming: warning
+  ai-slop/tautological-test: warning
+  ai-slop/hidden-fallback: warning
+  code-quality/duplicate-block: warning
+  complexity/file-too-large: warning
+  complexity/function-too-long: warning
+  complexity/deep-nesting: warning
+  complexity/too-many-params: warning
+  import-order: warning
+  python-formatting: "off"
+overrides:
+  - files: ["**/*.c", "**/*.h"]
+    rules:
+      ai-slop/narrative-comment: "off"
+      ai-slop/trivial-comment: "off"
+      ai-slop/meta-comment: "off"
+telemetry:
+  enabled: false
+ci:
+  failBelow: 60
+  baseline: .aislop/ci-baseline.json
