@@ -498,12 +498,12 @@ def _git_output(cwd: Path, *args: str) -> str | None:
     return raw.decode("utf-8", errors="replace")
 
 
-def _decode_python_bytes(raw: bytes) -> str:
+def _decode_python_bytes(raw: bytes) -> str | None:
     """Decode Python source bytes honoring PEP 263 cookies and BOM."""
     try:
         return importlib.util.decode_source(raw)
-    except (SyntaxError, UnicodeDecodeError):
-        return raw.decode("utf-8", errors="replace")
+    except (LookupError, UnicodeDecodeError, SyntaxError):
+        return None
 
 
 def _format_finding(path_str: str, finding: Finding) -> str:
@@ -519,6 +519,8 @@ def _run_check_files(files: list[str]) -> int:
         if path.suffix != ".py" or not path.is_file() or is_test_file(path):
             continue
         source = _decode_python_bytes(path.read_bytes())
+        if source is None:
+            continue
         for finding in analyze(source):
             print(_format_finding(raw, finding))
             exit_code = 1
@@ -531,15 +533,15 @@ def _run_check_changes(base: str) -> int:
     if top_raw is None:
         print("slop-extra: not inside a git repository", file=sys.stderr)
         return EXIT_ERROR
-    repo_root = Path(top_raw.strip())
+    repo_root = Path(top_raw.rstrip("\n"))
     merge_base_raw = _git_output(repo_root, "merge-base", base, "HEAD")
     if merge_base_raw is None:
         print(f"slop-extra: cannot resolve merge-base for {base}", file=sys.stderr)
         return EXIT_ERROR
-    merge_base = merge_base_raw.strip()
+    merge_base = merge_base_raw.rstrip("\n")
 
     diff_raw = _git_bytes(
-        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMR", merge_base
+        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMRT", merge_base
     )
     if diff_raw is None:
         print("slop-extra: git diff failed", file=sys.stderr)
@@ -561,7 +563,11 @@ def _run_check_changes(base: str) -> int:
             old_rel, new_rel = tokens[idx], tokens[idx + 1]
             idx += 2
             if new_rel.endswith(".py"):
-                baseline_by_path[new_rel] = old_rel
+                baseline_by_path[new_rel] = (
+                    old_rel
+                    if old_rel.endswith(".py") and not is_test_file(Path(old_rel))
+                    else None
+                )
         elif idx < len(tokens):
             rel = tokens[idx]
             idx += 1
@@ -580,13 +586,19 @@ def _run_check_changes(base: str) -> int:
         if not full.is_file() or is_test_file(Path(rel)):
             continue
         after = _decode_python_bytes(full.read_bytes())
+        if after is None:
+            continue
         base_rel = baseline_by_path[rel]
         before_bytes = (
             _git_bytes(repo_root, "show", f"{merge_base}:{base_rel}")
             if base_rel is not None
             else None
         )
-        before = _decode_python_bytes(before_bytes) if before_bytes is not None else ""
+        before = (
+            (_decode_python_bytes(before_bytes) or "")
+            if before_bytes is not None
+            else ""
+        )
         for finding in new_findings(before, after):
             print(_format_finding(rel, finding))
             exit_code = 1
@@ -624,19 +636,25 @@ def _run_hook() -> int:
     display_path = str(path)
     check_path = path
     if top_raw is not None:
-        repo_root = Path(top_raw.strip())
+        repo_root = Path(top_raw.rstrip("\n"))
         try:
             rel = path.resolve().relative_to(repo_root.resolve())
             display_path = str(rel)
             check_path = rel
             before_bytes = _git_bytes(repo_root, "show", f"HEAD:{rel.as_posix()}")
-            before = _decode_python_bytes(before_bytes) if before_bytes is not None else ""
+            before = (
+                (_decode_python_bytes(before_bytes) or "")
+                if before_bytes is not None
+                else ""
+            )
         except ValueError:
             before = ""
     if is_test_file(check_path):
         return 0
 
     after = _decode_python_bytes(path.read_bytes())
+    if after is None:
+        return 0
 
     findings = new_findings(before, after)
     if not findings:

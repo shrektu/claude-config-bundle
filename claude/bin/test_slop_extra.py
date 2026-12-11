@@ -145,12 +145,17 @@ def test_gate_rename_and_non_ascii(tmp_path: Path) -> None:
     subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
     old_file = tmp_path / "old.py"
     old_file.write_text("if x > 42:\n    pass\n", encoding="utf-8")
-    subprocess.run(["git", "add", "old.py"], cwd=tmp_path, check=True)
+    txt_file = tmp_path / "example.txt"
+    txt_file.write_text("if x > 42:\n    pass\n", encoding="utf-8")
+    subprocess.run(["git", "add", "old.py", "example.txt"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
 
     subprocess.run(["git", "mv", "old.py", "renamed.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "mv", "example.txt", "example.py"], cwd=tmp_path, check=True)
     cafe = tmp_path / "café.py"
     cafe.write_text("if y > 77:\n    pass\n", encoding="utf-8")
+    bad_codec = tmp_path / "bad_codec.py"
+    bad_codec.write_text("# coding: base64\naWYgeCA+IDQyOgogICAgcGFzcwo=\n", encoding="utf-8")
 
     res = subprocess.run(
         [sys.executable, str(SCRIPT), "check", "--changes", "--base", "main"],
@@ -161,4 +166,5 @@ def test_gate_rename_and_non_ascii(tmp_path: Path) -> None:
     )
     assert res.returncode == 1
     assert "café.py" in res.stdout
+    assert "example.py" in res.stdout
     assert "renamed.py" not in res.stdout
