@@ -339,7 +339,12 @@ def merge_into_config(
 
 
 def _check_strip_lengths(config: dict[str, Any], layout: Layout) -> None:
-    controllers = config.get(DEVICE_CONFIGURATION_KEY, {}).get("led_controllers", [])
+    device_config = config.get(DEVICE_CONFIGURATION_KEY)
+    controllers = (
+        device_config.get("led_controllers", [])
+        if isinstance(device_config, dict)
+        else []
+    )
     declared = {
         name: int(string.get("strip_length", 0))
         for controller in controllers

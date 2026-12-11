@@ -213,3 +213,17 @@ class Scanner(ABC):
             else:
                 self.i += 1
         return t[start : self.i]
+
+    def parse_heredoc_header(self) -> tuple[str, bool, bool]:
+        """Parse <<[-]DELIMITER and return (delimiter, literal, strip_tabs)."""
+        t = self.t
+        self.i += 2
+        strip_tabs = self.i < self.n and t[self.i] == "-"
+        if strip_tabs:
+            self.i += 1
+        while self.i < self.n and t[self.i] in " \t":
+            self.i += 1
+        raw = self.read_word()
+        literal = any(ch in raw for ch in "'\"\\")
+        delimiter = raw.strip("'\"").replace("\\", "")
+        return delimiter, literal, strip_tabs

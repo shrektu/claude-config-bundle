@@ -7,12 +7,22 @@ import json
 import os
 import pathlib
 import re
-import shlex
 import subprocess
 import sys
 from typing import NamedTuple
 
+import push_rules
 import shell_lexer
+from commit_message import (
+    MESSAGE_EVENTS,
+    NO_SIGNOFF_EVENTS,
+    REUSE_EVENTS,
+    SIGNOFF_EVENTS,
+    TRAILER_EVENTS,
+    message_verdict,
+    suggest_commit,
+)
+from push_rules import RemoteSetting
 
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
 KEYWORDS = {
@@ -71,54 +81,11 @@ ESAC_KEYWORD = "esac"
 
 WORK_BRANCH_PREFIXES = ("feature/", "bugfix/", "hotfix/", "test/")
 WORK_BRANCH_HINT = "feature/*, bugfix/*, hotfix/*, test/*"
-EPIC_BRANCH_PREFIX = "epic/"
-EPIC_HINT = (
-    " On `epic/*` only these are allowed: creating it from develop (or, "
-    "after Bitbucket deleted it at the epic PR merge, from the tested RC "
-    "tag), `git merge develop` (with the commit that concludes it) and "
-    "`git push` without force; task code lands there only through "
-    "merged `feature/*` PRs."
-)
-HOTFIX_BRANCH_PREFIX = "hotfix/"
-HOTFIX_HINT = (
-    " On `hotfix/*` push only without force; squash fixups before the "
-    'first push, later fixes go as new commits; after "Into RC" or QA '
-    "approve ask the user before any push."
-)
 DEVELOP_BRANCH = "develop"
 MERGE_HEAD_FILE = "MERGE_HEAD"
 MERGE_FLOW_EVENTS = {"--abort", "--continue", "--quit"}
-DANGEROUS_PUSH_LONG_OPTS = (
-    "--force",
-    "--force-with-lease",
-    "--force-if-includes",
-    "--mirror",
-    "--delete",
-    "--prune",
-)
-DANGEROUS_PUSH_SHORT_OPTS = ("-f", "-d")
-BROAD_PUSH_LONG_OPTS = ("--all", "--branches", "--mirror")
-DANGEROUS_REFSPEC_PREFIXES = ("+", ":")
-BROAD_REFSPECS = (":", "+:")
-REMOTE_SETTING_KEY = re.compile(
-    r"(?i:remote)\.(?P<remote>.+)\.(?P<variable>(?i:push|mirror))"
-)
-PUSH_CONFIG_PATTERN = r"^(remote\..*\.(push|mirror)|push\.default)$"
-PUSH_DEFAULT_KEY = "push.default"
-PUSH_DEFAULT_MATCHING = "matching"
-PUSH_VARIABLE = "push"
-MIRROR_VARIABLE = "mirror"
-TRUE_VALUES = frozenset({"", "true", "yes", "on", "1"})
 INLINE_CONFIG_OPT = "-c"
 CONFIG_ENV_OPT = "--config-env"
-PROTECTED_PREFIXES = (HOTFIX_BRANCH_PREFIX, EPIC_BRANCH_PREFIX)
-PROTECTED_HINTS = (
-    (HOTFIX_BRANCH_PREFIX, HOTFIX_HINT),
-    (EPIC_BRANCH_PREFIX, EPIC_HINT),
-)
-REFSPEC_GLOB = "*"
-MIN_EXPLICIT_REFSPEC_ARGS = 2
-UNRESOLVED_BRANCHES = "branches it cannot resolve"
 REFS_HEADS = "refs/heads/"
 REFS_REMOTES = "refs/remotes/"
 GIT_TIMEOUT_S = 2
@@ -253,100 +220,7 @@ ALIAS_CONFIG_KEY = "alias.%s"
 SHELL_ALIAS_MARK = "!"
 MAX_ALIAS_DEPTH = 3
 
-FORBIDDEN_TRAILERS = (
-    "Signed-off-by",
-    "Co-Authored-By",
-    "Generated with",
-    "Claude-Session",
-)
-MAX_MESSAGE_WORDS = 7
-SENTENCE_BREAK_RE = re.compile(r"[.!?]\s+\S")
-NON_IMPERATIVE_SUFFIXES = ("ed", "ing")
-MIN_SUFFIX_STEM = 2
-THIRD_PERSON_SUFFIXES = ("es", "s")
-COMMON_VERBS = frozenset(
-    {
-        "add",
-        "allow",
-        "apply",
-        "avoid",
-        "bump",
-        "call",
-        "change",
-        "check",
-        "clean",
-        "convert",
-        "create",
-        "define",
-        "delete",
-        "disable",
-        "drop",
-        "enable",
-        "ensure",
-        "expose",
-        "extract",
-        "fetch",
-        "fix",
-        "handle",
-        "hide",
-        "implement",
-        "improve",
-        "include",
-        "introduce",
-        "keep",
-        "limit",
-        "load",
-        "log",
-        "make",
-        "map",
-        "merge",
-        "move",
-        "parse",
-        "pass",
-        "prevent",
-        "read",
-        "refactor",
-        "reject",
-        "remove",
-        "rename",
-        "replace",
-        "resolve",
-        "restore",
-        "return",
-        "reuse",
-        "revert",
-        "run",
-        "save",
-        "send",
-        "set",
-        "share",
-        "show",
-        "simplify",
-        "skip",
-        "sort",
-        "split",
-        "start",
-        "stop",
-        "store",
-        "support",
-        "switch",
-        "take",
-        "test",
-        "track",
-        "update",
-        "use",
-        "validate",
-        "write",
-    }
-)
-TRAILER_EVENTS = ("--trailer",)
 COMMIT_DRY_RUN_EVENTS = {"--short", "--porcelain", "--long", "--null", "-z"}
-EMOJI_RE = re.compile("[\u2600-\u27bf\U0001f300-\U0001faff]")
-NON_BMP_MIN = 0x10000
-SIGNOFF_EVENTS = {"-s", "--signoff"}
-NO_SIGNOFF_EVENTS = {"--no-signoff"}
-MESSAGE_EVENTS = {"-m", "--message"}
-REUSE_EVENTS = {"-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message"}
 NO_MESSAGE_CHECK_EVENTS = {"--fixup", "--squash"}
 TAG_LIST_EVENTS = {
     "-l",
@@ -397,21 +271,6 @@ BRANCH_WRITE_EVENTS = {
 NOTES_WRITE_SUBS = {"add", "append", "remove"}
 
 HINT = " If this really has to land there, say so and let the user decide how (their own commit, a PR, a cherry-pick)."
-
-
-class RemoteSetting(NamedTuple):
-    """A remote.<name>.push or remote.<name>.mirror config value."""
-
-    remote: str
-    variable: str
-    value: str | None
-
-
-class PushConfig(NamedTuple):
-    """The remote push settings and push.default in effect."""
-
-    settings: list[RemoteSetting]
-    push_default: str | None
 
 
 class GitOpts(NamedTuple):
@@ -510,16 +369,7 @@ class Scanner(shell_lexer.Scanner):
         return True
 
     def heredoc_operator(self):
-        t = self.t
-        self.i += 2
-        strip_tabs = self.i < self.n and t[self.i] == "-"
-        if strip_tabs:
-            self.i += 1
-        while self.i < self.n and t[self.i] in " \t":
-            self.i += 1
-        raw = self.read_word()
-        literal = any(ch in raw for ch in "'\"\\")
-        delimiter = raw.strip("'\"").replace("\\", "")
+        delimiter, literal, strip_tabs = self.parse_heredoc_header()
         self.out.append(" ")
         self.heredocs.append((delimiter, literal, strip_tabs, len(self.out) - 1))
 
@@ -721,7 +571,9 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
             if alias_name and expansion:
                 aliases[alias_name] = expansion
         elif name in (INLINE_CONFIG_OPT, CONFIG_ENV_OPT) and value:
-            settings.extend(inline_settings(value, from_env=name == CONFIG_ENV_OPT))
+            settings.extend(
+                push_rules.inline_settings(value, from_env=name == CONFIG_ENV_OPT)
+            )
         j += step
     if j >= len(tokens):
         return [], cwd
@@ -818,61 +670,83 @@ def commit_is_dry_run(parsed):
     return shell_lexer.toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"})
 
 
+_STATIC_MUTATIONS = {
+    "merge": "merges into",
+    "cherry-pick": "adds commits to",
+    "revert": "adds a revert commit to",
+    "reset": "moves",
+    "update-ref": "moves a ref in the repo of",
+    "filter-branch": "rewrites the history of",
+    "filter-repo": "rewrites the history of",
+}
+
+
+def _mutates_tag(parsed: Parsed) -> str | None:
+    """Return the tag mutation unless the call only lists tags."""
+    if parsed.has(*TAG_LIST_EVENTS):
+        return None
+    if parsed.has(*TAG_WRITE_EVENTS) or parsed.positional:
+        return "creates or deletes a tag in the repo of"
+    return None
+
+
+def _mutates_replace(parsed: Parsed) -> str | None:
+    """Return the replace mutation unless the call only lists them."""
+    if parsed.has("-l", "--list"):
+        return None
+    if parsed.has("-d", "--delete") or parsed.positional:
+        return "replaces objects in the repo of"
+    return None
+
+
+def _mutates_notes(parsed: Parsed) -> str | None:
+    """Return the notes mutation when a writing notes subcommand is given."""
+    if parsed.positional and parsed.positional[0] in NOTES_WRITE_SUBS:
+        return "rewrites notes in the repo of"
+    return None
+
+
+_DYNAMIC_MUTATIONS = {
+    "commit": lambda parsed: (
+        None if commit_is_dry_run(parsed) else "creates a commit on"
+    ),
+    "rebase": lambda parsed: None if parsed.has("--show-current-patch") else "rewrites",
+    "am": lambda parsed: (
+        None if parsed.has("--show-current-patch") else "applies patches to"
+    ),
+    "pull": lambda parsed: (
+        None
+        if shell_lexer.toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"})
+        else "fast-forwards or merges into"
+    ),
+    "push": lambda parsed: (
+        None
+        if shell_lexer.toggled(parsed.events, {"-n", "--dry-run"}, {"--no-dry-run"})
+        else "publishes"
+    ),
+    "tag": _mutates_tag,
+    "branch": lambda parsed: (
+        "deletes, renames or resets a branch in the repo of"
+        if parsed.has(*BRANCH_WRITE_EVENTS)
+        else None
+    ),
+    "symbolic-ref": lambda parsed: (
+        "repoints a symbolic ref in the repo of"
+        if parsed.has("-d", "--delete") or len(parsed.positional) > 1
+        else None
+    ),
+    "replace": _mutates_replace,
+    "notes": _mutates_notes,
+}
+
+
 def mutates(sub, parsed):
     if sub not in MUTATION_SUBS:
         return None
-    if sub == "commit":
-        return None if commit_is_dry_run(parsed) else "creates a commit on"
-    if sub == "merge":
-        return "merges into"
-    if sub == "rebase":
-        return None if parsed.has("--show-current-patch") else "rewrites"
-    if sub == "cherry-pick":
-        return "adds commits to"
-    if sub == "revert":
-        return "adds a revert commit to"
-    if sub == "am":
-        return None if parsed.has("--show-current-patch") else "applies patches to"
-    if sub == "reset":
-        return "moves"
-    if sub == "pull":
-        if shell_lexer.toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"}):
-            return None
-        return "fast-forwards or merges into"
-    if sub == "push":
-        if shell_lexer.toggled(parsed.events, {"-n", "--dry-run"}, {"--no-dry-run"}):
-            return None
-        return "publishes"
-    if sub == "tag":
-        if parsed.has(*TAG_LIST_EVENTS):
-            return None
-        if parsed.has(*TAG_WRITE_EVENTS) or parsed.positional:
-            return "creates or deletes a tag in the repo of"
-        return None
-    if sub == "branch":
-        return (
-            "deletes, renames or resets a branch in the repo of"
-            if parsed.has(*BRANCH_WRITE_EVENTS)
-            else None
-        )
-    if sub == "update-ref":
-        return "moves a ref in the repo of"
-    if sub == "symbolic-ref":
-        if parsed.has("-d", "--delete") or len(parsed.positional) > 1:
-            return "repoints a symbolic ref in the repo of"
-        return None
-    if sub in ("filter-branch", "filter-repo"):
-        return "rewrites the history of"
-    if sub == "replace":
-        if parsed.has("-l", "--list"):
-            return None
-        if parsed.has("-d", "--delete") or parsed.positional:
-            return "replaces objects in the repo of"
-        return None
-    if sub == "notes":
-        first = parsed.positional[0] if parsed.positional else None
-        return "rewrites notes in the repo of" if first in NOTES_WRITE_SUBS else None
-    return None
+    if sub in _STATIC_MUTATIONS:
+        return _STATIC_MUTATIONS[sub]
+    handler = _DYNAMIC_MUTATIONS.get(sub)
+    return handler(parsed) if handler is not None else None
 
 
 def is_work_branch(name):
@@ -979,137 +853,6 @@ def merges_only_develop(call: GitCall, parsed: Parsed, state: RepoState) -> bool
     )
 
 
-def is_dangerous_option(event: str) -> bool:
-    """Tell whether a push option is, or abbreviates, a dangerous option."""
-    return is_option_of(event, DANGEROUS_PUSH_LONG_OPTS, DANGEROUS_PUSH_SHORT_OPTS)
-
-
-def is_option_of(
-    event: str, long_opts: tuple[str, ...], short_opts: tuple[str, ...] = ()
-) -> bool:
-    """Tell whether an option is, or abbreviates, one of the options."""
-    if event in short_opts:
-        return True
-    return event.startswith("--") and any(
-        option.startswith(event) for option in long_opts
-    )
-
-
-def remote_setting(key: str, value: str | None) -> RemoteSetting | None:
-    """Return the remote push or mirror setting a config key names."""
-    match = REMOTE_SETTING_KEY.fullmatch(key)
-    if match is None:
-        return None
-    return RemoteSetting(match["remote"], match["variable"].lower(), value)
-
-
-def inline_settings(value: str, *, from_env: bool) -> list[RemoteSetting]:
-    """Return the remote setting given by a global -c or --config-env."""
-    key, _, setting = value.partition("=")
-    found = remote_setting(key, None if from_env else setting)
-    return [found] if found else []
-
-
-def push_config(opts: GitOpts) -> PushConfig:
-    """Return the inline and repository push settings and push.default."""
-    settings = list(opts.remote_settings)
-    push_default = None
-    configured = git_output(opts, "config", "--get-regexp", PUSH_CONFIG_PATTERN)
-    for line in (configured or "").splitlines():
-        key, _, value = line.partition(" ")
-        if key.lower() == PUSH_DEFAULT_KEY:
-            push_default = value.lower()
-        elif found := remote_setting(key, value):
-            settings.append(found)
-    return PushConfig(settings, push_default)
-
-
-def setting_forces(setting: RemoteSetting) -> bool:
-    """Tell whether a remote setting forces the push it applies to."""
-    if setting.value is None:
-        return True
-    if setting.variable == MIRROR_VARIABLE:
-        return setting.value.lower() in TRUE_VALUES
-    return setting.value.startswith(DANGEROUS_REFSPEC_PREFIXES)
-
-
-def push_is_dangerous(parsed: Parsed, settings: list[RemoteSetting]) -> bool:
-    """Tell whether a push may force, delete or prune refs."""
-    return (
-        any(is_dangerous_option(event) for event in parsed.events)
-        or any(arg.startswith(DANGEROUS_REFSPEC_PREFIXES) for arg in parsed.positional)
-        or any(setting_forces(setting) for setting in settings)
-    )
-
-
-def push_is_broad(
-    parsed: Parsed, settings: list[RemoteSetting], push_default: str | None
-) -> bool:
-    """Tell whether a push may update branches it does not name."""
-    explicit = len(parsed.positional) >= MIN_EXPLICIT_REFSPEC_ARGS
-    return (
-        any(is_option_of(event, BROAD_PUSH_LONG_OPTS) for event in parsed.events)
-        or any(
-            arg in BROAD_REFSPECS or REFSPEC_GLOB in arg for arg in parsed.positional
-        )
-        or any(
-            setting.variable == PUSH_VARIABLE or setting_forces(setting)
-            for setting in settings
-        )
-        or (not explicit and push_default == PUSH_DEFAULT_MATCHING)
-    )
-
-
-def protected_name(call: GitCall, current: str | None) -> str | None:
-    """Return the protected branch or argument a push names, if any."""
-    if current and current.startswith(PROTECTED_PREFIXES):
-        return current
-    return next(
-        (
-            arg
-            for arg in call.args
-            if any(prefix in arg for prefix in PROTECTED_PREFIXES)
-        ),
-        None,
-    )
-
-
-def push_touches_protected(
-    call: GitCall,
-    parsed: Parsed,
-    settings: list[RemoteSetting],
-    current: str | None,
-    push_default: str | None,
-) -> bool:
-    """Tell whether a push may update a hotfix or epic branch."""
-    return protected_name(call, current) is not None or push_is_broad(
-        parsed, settings, push_default
-    )
-
-
-def push_verdict(
-    call: GitCall, action: str, parsed: Parsed, current: str | None
-) -> str | None:
-    """Return the denial for a dangerous push that may hit hotfix or epic."""
-    config = push_config(call.opts)
-    if not push_is_dangerous(parsed, config.settings):
-        return None
-    if not push_touches_protected(
-        call, parsed, config.settings, current, config.push_default
-    ):
-        return None
-    name = protected_name(call, current)
-    hint = "".join(
-        text for prefix, text in PROTECTED_HINTS if prefix in (name or "")
-    ) or "".join(text for _, text in PROTECTED_HINTS)
-    target = f"`{name}`" if name else UNRESOLVED_BRANCHES
-    return (
-        f"`git {call.sub}` {action} {target} with force, delete or prune, "
-        "but hotfix and epic branches are shared: other PRs target them "
-        f"and an RC tag sits on them.{hint}"
-    )
-
-
 def epic_allows(call: GitCall, parsed: Parsed, state: RepoState) -> bool:
     """Tell whether the command is allowed on an epic branch."""
     if call.sub == "merge":
@@ -1141,7 +884,7 @@ def epic_verdict(
         return None
     return (
         f"`git {call.sub}` {action} `{state.branch}`, which is an epic "
-        f"branch, not a work branch.{EPIC_HINT}"
+        f"branch, not a work branch.{push_rules.EPIC_HINT}"
     )
 
 
@@ -1151,7 +894,13 @@ def branch_verdict(call: GitCall, action: str, parsed: Parsed) -> str | None:
     if state is None:
         return None
     if call.sub == "push":
-        reason = push_verdict(call, action, parsed, state.rebase_head or state.branch)
+        configured = git_output(
+            call.opts, "config", "--get-regexp", push_rules.PUSH_CONFIG_PATTERN
+        )
+        config = push_rules.push_config(call.opts.remote_settings, configured)
+        reason = push_rules.push_verdict(
+            call, action, parsed, state.rebase_head or state.branch, config
+        )
         if reason:
             return reason
     if state.rebase_head:
@@ -1165,91 +914,13 @@ def branch_verdict(call: GitCall, action: str, parsed: Parsed) -> str | None:
         )
     if is_work_branch(state.branch):
         return None
-    if state.branch.startswith(EPIC_BRANCH_PREFIX):
+    if state.branch.startswith(push_rules.EPIC_BRANCH_PREFIX):
         return epic_verdict(call, action, parsed, state)
     return (
         f"`git {call.sub}` {action} `{state.branch}`, which is not a work "
         f"branch ({WORK_BRANCH_HINT}). Run it on a work branch instead: "
         f"`git switch -c feature/<ID>-<short-description>`.{HINT}"
     )
-
-
-def has_emoji(text):
-    return bool(EMOJI_RE.search(text)) or any(ord(ch) >= NON_BMP_MIN for ch in text)
-
-
-def clean_message(message):
-    first = message.replace(shell_lexer.NEWLINE_MARK, "\n").split("\n", 1)[0]
-    for trailer in FORBIDDEN_TRAILERS:
-        cut = first.lower().find(trailer.lower())
-        if cut >= 0:
-            first = first[:cut]
-    return "".join(ch for ch in first if not has_emoji(ch)).strip()
-
-
-def suggest_commit(sub, args, message):
-    keep, skip_next = [], False
-    for arg in args:
-        if skip_next:
-            skip_next = False
-            continue
-        if arg in MESSAGE_EVENTS or arg in TRAILER_EVENTS:
-            skip_next = True
-            continue
-        if arg in SIGNOFF_EVENTS or arg in NO_SIGNOFF_EVENTS or arg in REUSE_EVENTS:
-            continue
-        if (
-            arg.startswith(("--message=", "--trailer="))
-            or arg.startswith("-m")
-            and len(arg) > 2
-        ):
-            continue
-        keep.append(arg)
-    body = ["git", sub, *keep]
-    words = (clean_message(message) if message is not None else "").split()[
-        :MAX_MESSAGE_WORDS
-    ]
-    body += ["-m", " ".join(words) or "Fix the thing"]
-    return shlex.join(body)
-
-
-def first_word_is_not_imperative(text):
-    words = text.split()
-    if not words:
-        return False
-    word = words[0].strip(".,:;!?").lower()
-    if any(
-        word.endswith(suffix) and len(word) - len(suffix) > MIN_SUFFIX_STEM
-        for suffix in NON_IMPERATIVE_SUFFIXES
-    ):
-        return True
-    return any(
-        word.endswith(suffix) and word[: -len(suffix)] in COMMON_VERBS
-        for suffix in THIRD_PERSON_SUFFIXES
-    )
-
-
-def message_verdict(text, fix):
-    if "\n" in text or shell_lexer.NEWLINE_MARK in text:
-        return f"the commit message is ONE sentence with no body, but this one contains a newline. Use: {fix}"
-    for trailer in FORBIDDEN_TRAILERS:
-        if trailer.lower() in text.lower():
-            return f"`{trailer}` is not allowed in a commit message; commits carry no trailers. Use: {fix}"
-    if has_emoji(text):
-        return f"commit messages carry no emoji. Use: {fix}"
-    if SENTENCE_BREAK_RE.search(text.strip()):
-        return f"the commit message is ONE sentence. Use: {fix}"
-    if len(text.split()) > MAX_MESSAGE_WORDS:
-        return (
-            f"the commit message has {len(text.split())} words; the limit is {MAX_MESSAGE_WORDS}, "
-            f"and fewer is better. Use: {fix}"
-        )
-    if first_word_is_not_imperative(text):
-        return (
-            f'the commit message starts in the imperative mood ("Add", "Fix", "Remove"), '
-            f'not "{text.split()[0]}". Use: {fix}'
-        )
-    return None
 
 
 def commit_verdict(call, parsed):

@@ -114,16 +114,7 @@ class Scanner(shell_lexer.Scanner):
         return True
 
     def heredoc_operator(self):
-        t = self.t
-        self.i += 2
-        strip_tabs = self.i < self.n and t[self.i] == "-"
-        if strip_tabs:
-            self.i += 1
-        while self.i < self.n and t[self.i] in " \t":
-            self.i += 1
-        raw = self.read_word()
-        literal = any(ch in raw for ch in "'\"\\")
-        delimiter = raw.strip("'\"").replace("\\", "")
+        delimiter, literal, strip_tabs = self.parse_heredoc_header()
         self.heredocs.append((delimiter, literal, strip_tabs))
         self.out.append(" ")
 
@@ -245,52 +236,88 @@ def parse(sub, args):
     return events, positional
 
 
-def verdict(sub, args):
-    events, positional = parse(sub, args)
-    if sub == "checkout":
-        if "-B" in events:
-            return "`git checkout -B` resets an existing branch."
-        if "-b" in events or "--orphan" in events:
-            return None
-        return "`git checkout` overwrites working-tree files; use `git switch <branch>` or `git switch -c <new>`."
-    if sub == "switch":
-        if "-C" in events or "--force-create" in events:
-            return "`git switch -C/--force-create` resets an existing branch; use `-c`."
-        if shell_lexer.toggled(
-            events,
-            {"-f", "--force", "--discard-changes"},
-            {"--no-force", "--no-discard-changes"},
-        ):
-            return "`git switch --force/--discard-changes` throws away local changes."
+def _verdict_checkout(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a checkout unless it creates a new branch."""
+    if "-B" in events:
+        return "`git checkout -B` resets an existing branch."
+    if "-b" in events or "--orphan" in events:
         return None
-    if sub == "restore":
-        staged = shell_lexer.toggled(events, {"-S", "--staged"}, {"--no-staged"})
-        worktree = shell_lexer.toggled(events, {"-W", "--worktree"}, {"--no-worktree"})
-        if staged and not worktree:
-            return None
-        return "`git restore` overwrites working-tree files."
-    if sub == "stash":
-        if positional and positional[0] in STASH_READ_ONLY:
-            return None
-        return "`git stash` removes uncommitted work from the tree."
-    if sub == "reset":
-        modes = [
-            ev
-            for ev in events
-            if ev in {"--hard", "--merge", "--keep", "--soft", "--mixed"}
-        ]
-        if modes and modes[-1] in {"--hard", "--merge", "--keep"}:
-            return "`git reset --hard/--merge/--keep` destroys uncommitted work."
-        return None
-    if sub == "clean":
-        if shell_lexer.toggled(events, {"-n", "--dry-run"}, {"--no-dry-run"}):
-            return None
-        return "`git clean` deletes untracked files."
-    if sub == "push":
-        if shell_lexer.toggled(events, {"-f", "--force"}, {"--no-force"}):
-            return "`git push --force` disables every safety check, including `--force-with-lease`; use `--force-with-lease` alone."
-        return None
+    return "`git checkout` overwrites working-tree files; use `git switch <branch>` or `git switch -c <new>`."
+
+
+def _verdict_switch(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a switch that resets a branch or discards changes."""
+    if "-C" in events or "--force-create" in events:
+        return "`git switch -C/--force-create` resets an existing branch; use `-c`."
+    if shell_lexer.toggled(
+        events,
+        {"-f", "--force", "--discard-changes"},
+        {"--no-force", "--no-discard-changes"},
+    ):
+        return "`git switch --force/--discard-changes` throws away local changes."
     return None
+
+
+def _verdict_restore(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a restore that touches the working tree."""
+    staged = shell_lexer.toggled(events, {"-S", "--staged"}, {"--no-staged"})
+    worktree = shell_lexer.toggled(events, {"-W", "--worktree"}, {"--no-worktree"})
+    if staged and not worktree:
+        return None
+    return "`git restore` overwrites working-tree files."
+
+
+def _verdict_stash(_events: list[str], positional: list[str]) -> str | None:
+    """Deny a stash unless the subcommand only reads stashes."""
+    if positional and positional[0] in STASH_READ_ONLY:
+        return None
+    return "`git stash` removes uncommitted work from the tree."
+
+
+def _verdict_reset(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a reset whose last mode discards uncommitted work."""
+    modes = [
+        ev
+        for ev in events
+        if ev in {"--hard", "--merge", "--keep", "--soft", "--mixed"}
+    ]
+    if modes and modes[-1] in {"--hard", "--merge", "--keep"}:
+        return "`git reset --hard/--merge/--keep` destroys uncommitted work."
+    return None
+
+
+def _verdict_clean(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a clean unless it is a dry run."""
+    if shell_lexer.toggled(events, {"-n", "--dry-run"}, {"--no-dry-run"}):
+        return None
+    return "`git clean` deletes untracked files."
+
+
+def _verdict_push(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a plain forced push."""
+    if shell_lexer.toggled(events, {"-f", "--force"}, {"--no-force"}):
+        return "`git push --force` disables every safety check, including `--force-with-lease`; use `--force-with-lease` alone."
+    return None
+
+
+_VERDICT_HANDLERS = {
+    "checkout": _verdict_checkout,
+    "switch": _verdict_switch,
+    "restore": _verdict_restore,
+    "stash": _verdict_stash,
+    "reset": _verdict_reset,
+    "clean": _verdict_clean,
+    "push": _verdict_push,
+}
+
+
+def verdict(sub: str, args: list[str]) -> str | None:
+    """Return the denial reason for a git subcommand, if any."""
+    handler = _VERDICT_HANDLERS.get(sub)
+    if handler is None:
+        return None
+    events, positional = parse(sub, args)
+    return handler(events, positional)
 
 
 def main():
