@@ -25,9 +25,10 @@ def f(x, u, obj, name, field, v, key, xs):
     time.sleep(0.5)
     custom_sleep(seconds=45)
     requests.get(u, timeout=30)
-    a = 42.0 + 1
-    b = 42 + 2
-    c = 42.0 + 3
+    a = 42 + 1  # slop-extra: ignore[MAG003] -- ok
+    b = 42.0 + 2
+    c = 42 + 3
+    d = 42.0 + 4
     getattr(obj, name)
     setattr(obj, field, v)
     getattr(obj, "a", "slop-extra: ignore[DYN002]")

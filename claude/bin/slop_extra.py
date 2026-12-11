@@ -347,14 +347,19 @@ def _comment_tokens_by_line(source: str) -> dict[int, list[str]]:
     return comments
 
 
-def _is_suppressed(finding: Finding, comments: dict[int, list[str]]) -> bool:
-    """Return True if a comment on the finding's line has a matching ignore directive."""
-    for comment in comments.get(finding.line, ()):
+def _line_has_ignore(line: int, rule: Rule, comments: dict[int, list[str]]) -> bool:
+    """Return True if a comment on line has an ignore directive for rule."""
+    for comment in comments.get(line, ()):
         for match in IGNORE_RE.finditer(comment):
             rules = {part.strip() for part in match.group(1).split(",")}
-            if finding.rule.value in rules:
+            if rule.value in rules:
                 return True
     return False
+
+
+def _is_suppressed(finding: Finding, comments: dict[int, list[str]]) -> bool:
+    """Return True if a comment on the finding's line has a matching ignore directive."""
+    return _line_has_ignore(finding.line, finding.rule, comments)
 
 
 def _normalized_mag003_key(value: int | float) -> str:
@@ -408,6 +413,7 @@ def analyze(source: str) -> list[Finding]:
             )
             reported_lit_ids.add(lit.node_id)
 
+    comments = _comment_tokens_by_line(source)
     by_value: dict[int | float, list[NumericLiteral]] = defaultdict(list)
     for lit in literals:
         if lit.value in QUIET_VALUES:
@@ -418,6 +424,7 @@ def analyze(source: str) -> list[Finding]:
             lit.node_id in ctx.exempt_ids
             or lit.node_id in ctx.call_arg_ids
             or lit.node_id in reported_lit_ids
+            or _line_has_ignore(lit.line, Rule.MAG003, comments)
         ):
             continue
         by_value[lit.value].append(lit)
@@ -442,7 +449,6 @@ def analyze(source: str) -> list[Finding]:
             )
 
     findings.extend(_collect_dynamic_findings(tree))
-    comments = _comment_tokens_by_line(source)
     filtered = [f for f in findings if not _is_suppressed(f, comments)]
     filtered.sort(key=lambda f: (f.line, f.column, f.rule.value))
     return filtered
