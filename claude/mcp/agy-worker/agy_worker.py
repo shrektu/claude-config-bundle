@@ -1,5 +1,6 @@
 import os
-from collections.abc import Callable, Mapping
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from agy_prompts import (
     fit_code_review,
     fit_listed_prompt,
     plan_prompt,
+    planner_prompt,
     translate_prompt,
     write_prompt,
 )
@@ -44,6 +46,7 @@ from agy_runner import (
     stderr_tail,
 )
 from agy_workspace import (
+    DECODE_ERRORS,
     TEXT_ENCODING,
     empty_workspace,
     grep_words,
@@ -63,6 +66,7 @@ mcp = FastMCP("agy-worker")
 DEFAULT_ARGON_MODEL = "gemini-4-argon-high"
 DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen-medium"
 DEFAULT_GEMINI_LOW_MODEL = "gemini-4-hydrogen-low"
+DEFAULT_NEON_PLAN_MODEL = "gemini-4-neon-medium"
 ARGON_MARKER = "argon"
 PLAN_TIMEOUT_SECONDS = 1800
 DATASHEET_TIMEOUT_SECONDS = 1800
@@ -78,8 +82,18 @@ DEFAULT_STYLE_GUIDE_PARTS = (
     "claude-skills",
     "_shared",
     "references",
-    "jezyk-acme.md",
+    "jezyk-exa22.md",
 )
+PLANNER_TEMPLATE_PARTS = (
+    ".claude",
+    "templates",
+    "gemini-planner.md",
+)
+REPO_FACTS_PARTS = (".claude", "bin", "repo-facts")
+CONTEXT_DIR = "_context"
+CONTEXT_ATTACHMENTS_DIR = f"{CONTEXT_DIR}/attachments"
+REPO_FACTS_CONTEXT_PATH = f"{CONTEXT_DIR}/repo-facts.txt"
+CONTEXT_COMMAND_TIMEOUT_SECONDS = 120
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +139,18 @@ class PlanRequest:
     project_path: str
     acceptance_criteria: str
     extra_context: str
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlannerRequest:
+    """Arguments of agy_plan."""
+
+    scope: str
+    project_path: str
+    attachment_paths: tuple[str, ...]
+    previous_plan: str
+    feedback: str
     model: str
 
 
@@ -245,6 +271,95 @@ def review_plan(request: PlanRequest) -> str:
         "workspace=clean)."
     )
     return f"{header}\n\nFindings:\n{findings}"
+
+
+def planner_template() -> str:
+    """Return the planner template text from the home directory."""
+    path = Path.home().joinpath(*PLANNER_TEMPLATE_PARTS)
+    try:
+        return path.read_text(encoding=TEXT_ENCODING)
+    except (OSError, ValueError) as error:
+        fail(f"cannot read the planner template {path}: {error}")
+
+
+def host_command_output(command: Sequence[str], label: str) -> str:
+    """Run a host helper command and return its standard output."""
+    try:
+        run = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=CONTEXT_COMMAND_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        tail = (error.stderr or b"").decode(TEXT_ENCODING, DECODE_ERRORS)
+        fail(
+            f"{label} timed out after {CONTEXT_COMMAND_TIMEOUT_SECONDS} s: "
+            f"{stderr_tail(tail)}"
+        )
+    except OSError as error:
+        fail(f"cannot run {label}: {error}")
+    if run.returncode:
+        detail = run.stderr.decode(TEXT_ENCODING, DECODE_ERRORS)
+        fail(
+            f"{label} failed (exit code {run.returncode}): "
+            f"{stderr_tail(detail)}"
+        )
+    return run.stdout.decode(TEXT_ENCODING, DECODE_ERRORS)
+
+
+def planner_attachments(paths: Sequence[str]) -> dict[str, bytes]:
+    """Map the scope attachments onto their workspace paths."""
+    mapping: dict[str, bytes] = {}
+    for value in paths:
+        path = Path(value).expanduser()
+        if not path.is_file():
+            fail(f"attachment {path} is missing or not a regular file")
+        target = f"{CONTEXT_ATTACHMENTS_DIR}/{path.name}"
+        if target in mapping:
+            fail(f"two attachments share the basename {path.name}")
+        mapping[target] = path.read_bytes()
+    return mapping
+
+
+def planner_context(root: Path, paths: Sequence[str]) -> dict[str, bytes]:
+    """Build the _context files of the planner workspace."""
+    facts = Path.home().joinpath(*REPO_FACTS_PARTS)
+    repo_facts = host_command_output([str(facts), str(root)], facts.name)
+    return {
+        REPO_FACTS_CONTEXT_PATH: repo_facts.encode(TEXT_ENCODING),
+        **planner_attachments(paths),
+    }
+
+
+def write_plan(request: PlannerRequest) -> str:
+    """Run the planner in a snapshot and return its plan."""
+    check_model(request.model)
+    if not request.scope.strip():
+        fail("scope is empty")
+    root = resolve_repo_root(request.project_path)
+    require_allowlisted(root)
+    commit = snapshot_head(root)
+    template = planner_template()
+    context = planner_context(root, request.attachment_paths)
+    paths = ordered_paths(snapshot_paths(root, commit), frozenset())
+    prompt = fit_listed_prompt(
+        lambda files: planner_prompt(
+            template,
+            request.scope,
+            request.previous_plan,
+            request.feedback,
+            files=files,
+        ),
+        paths,
+        MAX_PROMPT_BYTES,
+    )
+    plan = run_snapshot_job(
+        root, prompt, request.model, PLAN_TIMEOUT_SECONDS, commit, context
+    )
+    header = f"Gemini plan completed (model={request.model}, commit={commit})."
+    return f"{header}\n\nPlan:\n{plan}"
 
 
 def review_code(request: CodeReviewRequest) -> str:
@@ -429,6 +544,28 @@ def agy_plan_review(  # noqa: PLR0913
         model,
     )
     return guarded(lambda: review_plan(request))
+
+
+@mcp.tool()
+def agy_plan(  # noqa: PLR0913
+    scope: str,
+    *,
+    project_path: str,
+    attachment_paths: list[str] | None = None,
+    previous_plan: str = "",
+    feedback: str = "",
+    model: str = DEFAULT_NEON_PLAN_MODEL,
+) -> str:
+    """Write an implementation plan with Gemini Neon in a snapshot."""
+    request = PlannerRequest(
+        scope,
+        project_path,
+        tuple(attachment_paths or ()),
+        previous_plan,
+        feedback,
+        model,
+    )
+    return guarded(lambda: write_plan(request))
 
 
 @mcp.tool()

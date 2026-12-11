@@ -23,7 +23,6 @@ description: UI texts (ui-writer) and translations (Gemini via agy-worker). Load
    Sebastian's request): spawn `ui-writer` mode `terms`
    with the strings and the glossary; apply its corrections.
 9. Write the texts into the locale files, keeping key order and formatting, then run
-   `~/.claude/bin/verify --repo <repo> -- 'cd <package.json dir> && <bun|npm> run i18n:check'` (bun when
-   `bun.lock` exists).
+   `cd <package.json dir> && <bun|npm> run i18n:check` (bun when `bun.lock` exists).
 
 `~/claude-skills` is a colleague's repo: read-only.

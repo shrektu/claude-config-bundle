@@ -6,7 +6,7 @@ import sys
 from typing import NoReturn
 
 TOOL_PREFIX = "mcp__codex-worker__"
-RELAY_AGENTS = frozenset({"codex-runner", "plan-gate-runner"})
+RELAY_AGENTS = frozenset({"codex-runner"})
 IMPLEMENT_TOOL = TOOL_PREFIX + "codex_implement"
 AGENT_KEYS = ("agent_type", "subagent_type")
 AGENT_ID_KEYS = ("agent_id",)
@@ -18,18 +18,16 @@ MODE_VAR = "CLAUDE_MODE"
 PERSONAL_MODE = "personal"
 
 REASON = (
-    "Codex reviews run through the `codex-runner` agent (code gate) or the "
-    "`plan-gate-runner` agent (plan gate: Gemini first, Codex as "
-    "fallback). Never a direct tool call: a direct call blocks "
+    "Codex reviews run through the `codex-runner` agent (code gate). "
+    "Never a direct tool call: a direct call blocks "
     "you for 120s before the MCP tool moves itself to the background, "
     "and that time is lost every round.\n"
     "Spawn the matching runner instead, in the SAME tool batch as your own "
     "verify run, and hand it: "
-    "diff_base (mode code — never paste the diff) or what_changed (mode plan), review_focus, "
-    "acceptance_criteria, project_path (absolute), extra_context and `mode` "
-    "(plan = critique of your plan, gpt-6.1-sol high | "
-    "code = final review of the diff, "
-    "gpt-6.1-sol medium, bugs only — always name it). "
+    "diff_base (never paste the diff), review_focus, "
+    "acceptance_criteria, project_path (absolute) and extra_context "
+    "(mode code = final review of the diff, "
+    "gpt-6.2-sol medium, bugs only). "
     "Then work on your own review while it runs.\n"
     "Escape hatch when the runner itself is broken: CLAUDE_CODEX_GATE=off."
 )
@@ -43,9 +41,8 @@ IMPLEMENT_REASON = (
 
 
 CODEX_OFF_REASON = (
-    "Personal mode (CLAUDE_MODE=personal): the Codex slot is "
-    "skipped (final review without `codex-runner`, plan gate without the "
-    "Codex fallback). Do not call Codex."
+    "Personal mode (CLAUDE_MODE=personal): Codex is off "
+    "(`reviewer-opus` takes the final review). Do not call Codex."
 )
 
 

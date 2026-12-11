@@ -123,6 +123,18 @@ cat > "$OUT/claude/mcp-servers.json" <<'JSON'
       "args": ["__HOME__/.claude/mcp/agy-worker/agy_worker.py"],
       "env": {"AGY_BIN": "__AGY_BIN__"},
       "timeout": 5400000
+    },
+    "aislop": {
+      "type": "stdio",
+      "command": "__HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node",
+      "args": ["__HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/mcp.js"],
+      "env": {"AISLOP_NO_TELEMETRY": "1"}
+    },
+    "dupehound": {
+      "type": "stdio",
+      "command": "__HOME__/.cargo/bin/dupehound",
+      "args": ["mcp"],
+      "env": {}
     }
   }
 }

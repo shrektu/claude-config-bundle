@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
 """Regression matrix for git-policy.py (the sibling file by default; pass another path as argv[1])."""
-import json, os, shutil, subprocess, sys, tempfile, time
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
+from types import ModuleType
 
 hook = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "git-policy.py")
 ENV = {**os.environ,
@@ -13,11 +22,24 @@ ROCKET = "\U0001f680"
 CHECK = "✅"
 
 
-def git(cwd, *args, check=True):
+def git(
+    cwd: str, *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(("git", *args), cwd=cwd, capture_output=True, text=True, env=ENV, timeout=30)
     if check and done.returncode != 0:
         raise SystemExit(f"fixture setup failed: git {' '.join(args)} in {cwd}\n{done.stdout}\n{done.stderr}")
     return done
+
+
+def load_policy() -> ModuleType:
+    """Import the hook under test as a module."""
+    spec = importlib.util.spec_from_file_location("git_policy", hook)
+    if spec is None or spec.loader is None:
+        message = f"cannot import {hook}"
+        raise SystemExit(message)
+    policy: ModuleType = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(policy)
+    return policy
 
 
 def write(path, text):
@@ -34,7 +56,9 @@ def init_repo(path: str, branch: str) -> str:
     return path
 
 
-def conflicting_rebase(path, branch, extra_args=()):
+def conflicting_rebase(
+    path: str, branch: str, extra_args: tuple[str, ...] = ()
+) -> str:
     """Leaves <path> mid-rebase of <branch> (conflict), so the state dir carries head-name."""
     init_repo(path, branch)
     git(path, "switch", "-q", "-c", "other")
@@ -70,17 +94,66 @@ def epic_repo(path: str, branch: str, merging: str | None = None) -> str:
 def build(base):
     dirs = {}
     root = Path(base)
-    dirs["epic"] = epic_repo(str(root / "epic_repo"), "epic/TICKET-1-base")
+    dirs["epic"] = epic_repo(str(root / "epic_repo"), "epic/SW-1-base")
     dirs["epic_merge_dev"] = epic_repo(
-        str(root / "epic_merge_dev"), "epic/TICKET-1-base", "develop"
+        str(root / "epic_merge_dev"), "epic/SW-1-base", "develop"
     )
     dirs["epic_merge_other"] = epic_repo(
-        str(root / "epic_merge_other"), "epic/TICKET-1-base", "feature/x"
+        str(root / "epic_merge_other"), "epic/SW-1-base", "feature/x"
     )
-    dirs["task_old"] = init_repo(str(root / "task_old_repo"), "task/TICKET-2")
-    dirs["feature_task"] = init_repo(str(root / "feat_repo"), "feature/TICKET-2-x")
-    dirs["epic_foo"] = epic_repo(str(root / "epic_foo"), "epic/TICKET-1-foo")
-    dirs["legacy_epik"] = init_repo(str(root / "legacy_repo"), "epik/TICKET-1-old")
+    dirs["task_old"] = init_repo(str(root / "task_old_repo"), "task/SW-2")
+    dirs["feature_task"] = init_repo(str(root / "feat_repo"), "feature/SW-2-x")
+    dirs["epic_foo"] = epic_repo(str(root / "epic_foo"), "epic/SW-1-foo")
+    dirs["hotfix"] = init_repo(str(root / "hotfix_repo"), "hotfix/SW-2140-fix")
+    dirs["hotfix_rebase"] = conflicting_rebase(
+        str(root / "hotfix_rebase"), "hotfix/SW-2140-fix"
+    )
+    dirs["hotfix_cfg_force"] = init_repo(
+        str(root / "hotfix_cfg_force"), "hotfix/SW-2140-fix"
+    )
+    git(
+        dirs["hotfix_cfg_force"],
+        "config",
+        "remote.origin.push",
+        "+HEAD:hotfix/SW-2140-fix",
+    )
+    dirs["hotfix_cfg_plain"] = init_repo(
+        str(root / "hotfix_cfg_plain"), "hotfix/SW-2140-fix"
+    )
+    git(
+        dirs["hotfix_cfg_plain"],
+        "config",
+        "remote.origin.push",
+        "HEAD:hotfix/SW-2140-fix",
+    )
+    dirs["hotfix_cfg_other"] = init_repo(
+        str(root / "hotfix_cfg_other"), "hotfix/SW-2140-fix"
+    )
+    git(
+        dirs["hotfix_cfg_other"],
+        "config",
+        "remote.backup.push",
+        "+refs/heads/*:refs/heads/*",
+    )
+    dirs["hotfix_cfg_mirror"] = init_repo(
+        str(root / "hotfix_cfg_mirror"), "hotfix/SW-2140-fix"
+    )
+    git(dirs["hotfix_cfg_mirror"], "config", "remote.origin.mirror", "true")
+    dirs["feature_y"] = init_repo(str(root / "feature_y"), "feature/y")
+    dirs["feature_matching"] = init_repo(
+        str(root / "feature_matching"), "feature/y"
+    )
+    git(dirs["feature_matching"], "config", "push.default", "matching")
+    dirs["feature_force_cfg"] = init_repo(
+        str(root / "feature_force_cfg"), "feature/y"
+    )
+    git(
+        dirs["feature_force_cfg"],
+        "config",
+        "remote.origin.push",
+        "+HEAD:hotfix/x",
+    )
+    dirs["legacy_epik"] = init_repo(str(root / "legacy_repo"), "epik/SW-1-old")
     dirs["epic_bare"] = init_repo(str(root / "epic_bare_repo"), "epic")
     dirs["main"] = init_repo(os.path.join(base, "main_repo"), "main")
     git(dirs["main"], "branch", "feature/old")
@@ -136,11 +209,92 @@ def cases(d):
         ("epic", "git push --force-with-lease"),
         (
             "epic",
-            "git push --force-with-lease=epic/TICKET-1-base origin epic/TICKET-1-base",
+            "git push --force-with-lease=epic/SW-1-base origin epic/SW-1-base",
         ),
-        ("epic", "git push --force-if-includes origin epic/TICKET-1-base"),
-        ("epic", "git push origin +epic/TICKET-1-base"),
-        ("epic", "git push origin epic/TICKET-1-base --force"),
+        ("epic", "git push --force-if-includes origin epic/SW-1-base"),
+        ("epic", "git push origin +epic/SW-1-base"),
+        ("epic", "git push origin epic/SW-1-base --force"),
+        ("hotfix", "git push -f"),
+        ("hotfix", "git push --force"),
+        ("hotfix", "git push --force-with-lease"),
+        (
+            "hotfix",
+            (
+                "git push --force-with-lease=hotfix/SW-2140-fix "
+                "origin hotfix/SW-2140-fix"
+            ),
+        ),
+        ("hotfix", "git push --force-if-includes origin hotfix/SW-2140-fix"),
+        ("hotfix", "git push origin +hotfix/SW-2140-fix"),
+        ("hotfix", "git push origin hotfix/SW-2140-fix --force"),
+        ("hotfix", "git push --force-with-leas origin hotfix/SW-2140-fix"),
+        ("hotfix", "git push --force-w origin hotfix/SW-2140-fix"),
+        ("hotfix", "git push --forc"),
+        ("hotfix", "git push --force-i"),
+        ("hotfix", "git push --force-wi=x origin hotfix/SW-2140-fix"),
+        ("epic", "git push --force-w origin epic/SW-1-base"),
+        ("epic", "git push --forc"),
+        ("hotfix", "git push --mirror origin"),
+        ("hotfix", "git push --mirr origin"),
+        ("epic", "git push --mirror origin"),
+        (
+            "hotfix",
+            "git -c remote.origin.push=+HEAD:hotfix/SW-2140-fix push",
+        ),
+        (
+            "hotfix",
+            "git -cremote.origin.push=+HEAD:hotfix/SW-2140-fix push",
+        ),
+        ("hotfix_cfg_force", "git push"),
+        ("hotfix_cfg_force", "git push origin"),
+        ("hotfix_cfg_force", "git push origin hotfix/SW-2140-fix"),
+        ("hotfix_cfg_force", "git push origin HEAD"),
+        ("hotfix_cfg_other", "git push origin HEAD"),
+        ("hotfix_cfg_other", "git push origin hotfix/SW-2140-fix"),
+        ("hotfix_cfg_mirror", "git push other"),
+        ("hotfix", "git push -f origin @"),
+        ("hotfix", "git push --push-option ci.skip --force origin"),
+        ("hotfix", "git push -f origin :"),
+        ("feature_y", "git push --del origin hotfix/x"),
+        ("feature_y", "git push -f --al origin"),
+        ("feature_y", "git push --all --prune origin"),
+        ("feature_y", "git push --prune origin 'refs/heads/*:refs/heads/*'"),
+        ("feature_y", "git push -f origin :"),
+        ("feature_y", "git push -f origin HEAD:heads/hotfix/x"),
+        ("feature_y", "git -c remote.origin.push=+HEAD:hotfix/x push origin"),
+        ("feature_y", "git -c remote.origin.push=+HEAD:feature/y push origin"),
+        ("feature_y", "git push origin +:"),
+        ("feature_y", "git push --force origin hotfix/x"),
+        ("feature_y", "git push -uf origin hotfix/x"),
+        ("feature_y", "git push --push-option epic/x -f origin y"),
+        ("feature_y", "git push -f --branches origin"),
+        ("feature_force_cfg", "git push origin"),
+        ("feature_matching", "git push -f"),
+        ("feature_matching", "git push -f origin"),
+        ("hotfix_rebase", "git push --force origin hotfix/SW-2140-fix"),
+        ("hotfix_rebase", "git push origin +HEAD:hotfix/SW-2140-fix"),
+        ("hotfix_rebase", "git push --force-w origin hotfix/SW-2140-fix"),
+        ("hotfix", "git -c remote.origin.mirror=true push origin"),
+        ("hotfix", "git -c remote.origin.mirror push origin"),
+        ("hotfix_cfg_mirror", "git push origin"),
+        ("hotfix_cfg_mirror", "git push"),
+        ("hotfix", "git --config-env=remote.origin.push=VAR push origin"),
+        ("hotfix", "git --config-env remote.origin.push=VAR push origin"),
+        ("hotfix", "git --config-env=remote.origin.mirror=VAR push origin"),
+        ("epic", "git --config-env=remote.origin.push=VAR push origin"),
+        ("feature_y", "git push --force origin hotfix/x"),
+        ("feature_y", "git push origin +HEAD:hotfix/x"),
+        ("feature_y", "git push origin +HEAD:epic/SW-1-x"),
+        ("feature_y", "git push -f origin HEAD:refs/heads/epic/SW-1-x"),
+        ("feature_y", "git push origin :hotfix/x"),
+        ("feature_y", "git push --delete origin hotfix/x"),
+        ("feature_y", "git push -d origin epic/SW-1-x"),
+        ("feature_y", "git push --all --force origin"),
+        ("feature_y", "git push --mirror origin"),
+        ("feature_y", "git push origin +refs/heads/*:refs/heads/*"),
+        ("feature_y", "git push --force origin refs/heads/hotfix/x"),
+        ("feature_y", "git push --force-w origin hotfix/x"),
+        ("hotfix_rebase", "git push --delete origin hotfix/SW-2140-fix"),
         ("epic", "git pull"),
         ("epic", "git tag v1.0"),
         ("epic", "git branch -D feature/x"),
@@ -285,7 +439,7 @@ def cases(d):
         ("epic_foo", "git push"),
         ("epic_foo", "git merge develop"),
         ("feature_task", "git merge feature/old"),
-        ("feature_task", "git push origin feature/TICKET-2-x"),
+        ("feature_task", "git push origin feature/SW-2-x"),
         ("feature_task", "git push -f"),
         ("epic", "git merge develop"),
         ("epic", "git merge origin/develop"),
@@ -296,9 +450,9 @@ def cases(d):
         ("epic", 'git merge -m "Merge feature/x" develop'),
         ("epic", "git merge -X ours -s ort develop"),
         ("epic", "git merge --no-edit -Xtheirs develop origin/develop"),
-        ("epic", "git push origin epic/TICKET-1-base"),
+        ("epic", "git push origin epic/SW-1-base"),
         ("epic", "git push"),
-        ("epic", "git push -u origin epic/TICKET-1-base"),
+        ("epic", "git push -u origin epic/SW-1-base"),
         ("epic", "git push --dry-run --force"),
         ("epic", "git status"),
         ("epic", "git switch develop"),
@@ -309,7 +463,7 @@ def cases(d):
         ("epic_merge_other", "git merge --abort"),
         ("epic_merge_other", "git merge --quit"),
         ("plain", f"git -C {d['epic']} merge develop"),
-        ("plain", f"git -C {d['epic']} push origin epic/TICKET-1-base"),
+        ("plain", f"git -C {d['epic']} push origin epic/SW-1-base"),
         ("plain", f'git -C {d["epic_merge_dev"]} commit -m "Merge develop"'),
         ("plain", f"cd {d['epic']} && git merge origin/develop"),
         ("main", "git status"),
@@ -368,6 +522,44 @@ def cases(d):
         ("work", "git commit --amend --no-edit --no-verify"),
         ("work", "git reset --soft HEAD~1"),
         ("work", "git push origin feature/x"),
+        ("work", "git push --force-with-lease"),
+        ("hotfix", "git push"),
+        ("hotfix", "git push --follow-tags"),
+        ("hotfix", "git push --no-verify"),
+        ("hotfix", "git push --set-upstream origin hotfix/SW-2140-fix"),
+        (
+            "hotfix",
+            "git -c remote.origin.push=HEAD:hotfix/SW-2140-fix push",
+        ),
+        ("hotfix_cfg_plain", "git push"),
+        ("hotfix", "git push --tags origin"),
+        ("hotfix", "git push origin hotfix/SW-2140-fix"),
+        ("epic", "git push --tags origin"),
+        ("hotfix", "git -c remote.origin.mirror=false push origin"),
+        ("feature_matching", "git push"),
+        ("feature_matching", "git push origin feature/y"),
+        ("feature_matching", "git push --force-with-lease origin feature/y"),
+        ("feature_y", "git push -u origin HEAD"),
+        ("feature_y", "git push --force-with-lease"),
+        ("feature_y", "git push"),
+        ("feature_y", "git push --force-with-lease origin feature/y"),
+        ("feature_y", "git push origin feature/y:feature/y"),
+        ("feature_y", "git push --follow-tags"),
+        ("feature_y", "git push --dry-run --force origin hotfix/x"),
+        ("feature_y", "git push origin hotfix/x"),
+        ("feature_y", "git push origin HEAD:refs/heads/hotfix/x"),
+        ("feature_y", "git push --force origin refs/tags/v1"),
+        ("feature_y", "git push --dry-run --force"),
+        ("hotfix_rebase", "git push origin hotfix/SW-2140-fix"),
+        ("hotfix_rebase", "git rebase --continue"),
+        ("work", "git push --follow-tags"),
+        ("hotfix", "git push origin hotfix/SW-2140-fix"),
+        ("hotfix", 'git commit -m "Fix the parser"'),
+        ("hotfix", "git commit --fixup=HEAD"),
+        ("hotfix", "git rebase --autosquash HEAD~1"),
+        ("hotfix", "git cherry-pick abc1234"),
+        ("hotfix", "git merge feature/x"),
+        ("hotfix", "git reset --soft HEAD~1"),
         ("work", "git merge main"),
         ("work", "git rebase main"),
         ("work", "git tag v9.9.9"),
@@ -523,6 +715,11 @@ def main():
                 'git commit -m "Add thing"',
                 ["which is an epic branch", "`epic/*`"],
             ),
+            (
+                dirs["hotfix"],
+                "git push --force",
+                ["hotfix/SW-2140-fix", "force"],
+            ),
             (dirs["rebase_main"], "git rebase --continue", ["rebase", "main"]),
             (dirs["main"], "git publish origin main", ["`git push`", "not a work branch"]),
             (dirs["main"], "git pull", ["`git pull`", "not a work branch"]),
@@ -543,7 +740,106 @@ def main():
             if not ok:
                 print(f"SPOT FAIL  {cmd!r} missing={missing} -> {out[:300]}")
 
-        total = len(deny) + len(allow) + len(GARBAGE) + len(spots)
+        policy = load_policy()
+        origin_mirror = ("origin", "mirror", "true")
+        origin_force = ("origin", "push", "+HEAD:feature/y")
+        other_push = ("other", "push", "HEAD:x")
+        mirror_off = ("origin", "mirror", "false")
+        dangerous_units = [
+            (("--force-w",), (), True),
+            (("--forc",), (), True),
+            (("--force-wi=x",), (), True),
+            (("--mirr", "origin"), (), True),
+            (("--del", "origin", "x"), (), True),
+            (("--dele", "origin", "x"), (), True),
+            (("--prune", "origin"), (), True),
+            (("--pru", "origin"), (), True),
+            (("-f", "origin"), (), True),
+            (("-uf", "origin"), (), True),
+            (("-d", "origin", "x"), (), True),
+            (("origin", "+HEAD"), (), True),
+            (("origin", ":x"), (), True),
+            (("origin",), (origin_mirror,), True),
+            (("other",), (origin_mirror,), True),
+            (("origin",), (("origin", "mirror", None),), True),
+            (("origin",), (("origin", "push", None),), True),
+            (("origin",), (("origin", "push", ":x"),), True),
+            (("origin",), (origin_force,), True),
+            (("other",), (origin_force,), True),
+            ((), (), False),
+            (("--all",), (), False),
+            (("--follow-tags",), (), False),
+            (("--no-verify",), (), False),
+            (("-u", "origin", "HEAD"), (), False),
+            (("--set-upstream", "origin", "x"), (), False),
+            (("origin", "feature/y:feature/y"), (), False),
+            (("origin",), (("origin", "mirror", "false"),), False),
+            (("origin",), (("origin", "push", "HEAD:x"),), False),
+        ]
+        for args, settings, expected in dangerous_units:
+            found = [policy.RemoteSetting(*item) for item in settings]
+            got = policy.push_is_dangerous(policy.parse("push", args), found)
+            ok = got == expected
+            bad += not ok
+            if not ok:
+                label = (args, settings)
+                print(f"UNIT FAIL  push_is_dangerous{label!r} -> {got}")
+
+        touches_units = [
+            ((), (), "hotfix/x", None, True),
+            ((), (), "epic/SW-1-x", None, True),
+            ((), (), "feature/y", None, False),
+            ((), (), None, None, False),
+            (("origin", "hotfix/x"), (), "feature/y", None, True),
+            (("origin", "HEAD:heads/hotfix/x"), (), "feature/y", None, True),
+            (("--opt=epic/x", "origin", "y"), (), "feature/y", None, True),
+            (
+                ("--push-option", "epic/x", "origin", "y"),
+                (),
+                "feature/y",
+                None,
+                True,
+            ),
+            (("origin", "feature/y:feature/y"), (), "feature/y", None, False),
+            (("origin", "hotfix-x"), (), "feature/y", None, False),
+            (("--all",), (), "feature/y", None, True),
+            (("--al",), (), "feature/y", None, True),
+            (("--branches", "origin"), (), "feature/y", None, True),
+            (("--mirr", "origin"), (), "feature/y", None, True),
+            (("origin", ":"), (), "feature/y", None, True),
+            (("origin", "+:"), (), "feature/y", None, True),
+            (
+                ("origin", "+refs/heads/*:refs/heads/*"),
+                (),
+                "feature/y",
+                None,
+                True,
+            ),
+            (("origin",), (origin_force,), "feature/y", None, True),
+            (("origin",), (other_push,), "feature/y", None, True),
+            (("origin",), (origin_mirror,), "feature/y", None, True),
+            (("origin",), (mirror_off,), "feature/y", None, False),
+            ((), (), "feature/y", "matching", True),
+            (("origin",), (), "feature/y", "matching", True),
+            (("origin", "feature/y"), (), "feature/y", "matching", False),
+            ((), (), "feature/y", "simple", False),
+            ((), (), "feature/y", "current", False),
+        ]
+        for args, settings, current, default, expected in touches_units:
+            opts = policy.GitOpts(dirs["plain"], "", "")
+            call = policy.GitCall("push", args, opts)
+            found = [policy.RemoteSetting(*item) for item in settings]
+            got = policy.push_touches_protected(
+                call, policy.parse("push", args), found, current, default
+            )
+            ok = got == expected
+            bad += not ok
+            if not ok:
+                detail = (args, settings, current, default)
+                print(f"UNIT FAIL  push_touches_protected{detail!r} -> {got}")
+
+        unit_count = len(dangerous_units) + len(touches_units)
+        total = len(deny) + len(allow) + len(GARBAGE) + len(spots) + unit_count
         print(f"hook: {hook}\ndeny cases: {len(deny)}, allow cases: {len(allow)}, garbage: {len(GARBAGE)}, "
               f"spot checks: {len(spots)}, slowest run: {slowest * 1000:.0f} ms, FAILURES: {bad}")
         print(("FAIL " if bad else "PASS ") + f"{total - bad}/{total}")

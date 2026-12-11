@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv
+.aislop/baseline.json
+.aislop/agent/
+.aislop/history.jsonl

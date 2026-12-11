@@ -15,6 +15,13 @@ from helpers_test import (
     translate,
 )
 
+
+def records(*pairs: tuple[str, str]) -> TranslationOutput:
+    return TranslationOutput.model_validate(
+        {"translations": [{"key": k, "text": t} for k, t in pairs]}
+    )
+
+
 LINK_SOURCE = '<a title=">original">Open</a>'
 LINK_CHANGED = '<a title=">changed">Otwórz</a>'
 REFERENCE = '$t(key, {"defaultValue":"a)b"})'
@@ -66,17 +73,16 @@ def test_translation_report_flags_missing_extra_and_placeholder_unit() -> None:
         "bye": "Goodbye",
         "ok": "OK",
     }
-    output = TranslationOutput(
-        translations={
-            "greeting": "Cześć",
-            "ok": "Dobrze",
-            "farewell": "Pa",
-        }
+    output = records(
+        ("farewell", "Pa"), ("ok", "Dobrze"), ("greeting", "Cześć")
     )
 
     report = agy_reports.translation_report("m", entries, output)
 
-    assert report.translations == {"greeting": "Cześć", "ok": "Dobrze"}
+    assert list(report.translations.items()) == [
+        ("greeting", "Cześć"),
+        ("ok", "Dobrze"),
+    ]
     assert report.problems == [
         Problem(
             key="greeting",
@@ -85,6 +91,118 @@ def test_translation_report_flags_missing_extra_and_placeholder_unit() -> None:
         Problem(key="bye", problem="missing"),
         Problem(key="farewell", problem="not in the input"),
     ]
+
+
+def test_duplicate_key_first_text_delivered_unit() -> None:
+    output = records(("bye", "Pa"), ("bye", "Do widzenia"))
+
+    report = agy_reports.translation_report("m", {"bye": "Goodbye"}, output)
+
+    assert report.translations == {"bye": "Pa"}
+    assert report.problems == [
+        Problem(key="bye", problem="returned more than once")
+    ]
+
+
+def test_duplicate_key_reports_duplicate_before_placeholder_unit() -> None:
+    output = records(("greeting", "Cześć"), ("greeting", "Cześć {{name}}"))
+
+    report = agy_reports.translation_report(
+        "m", {"greeting": "Hello {{name}}"}, output
+    )
+
+    assert report.problems == [
+        Problem(key="greeting", problem="returned more than once"),
+        Problem(
+            key="greeting",
+            problem="placeholders differ: expected ['{{name}}'], got []",
+        ),
+    ]
+
+
+def test_duplicated_extra_key_reported_once_unit() -> None:
+    output = records(("a", "A"), ("extra", "x"), ("extra", "y"))
+
+    report = agy_reports.translation_report("m", {"a": "a"}, output)
+
+    assert report.translations == {"a": "A"}
+    assert report.problems == [
+        Problem(key="extra", problem="not in the input")
+    ]
+
+
+def test_missing_key_has_no_placeholder_problem_unit() -> None:
+    report = agy_reports.translation_report(
+        "m", {"greeting": "Hello {{name}}"}, records()
+    )
+
+    assert report.problems == [Problem(key="greeting", problem="missing")]
+
+
+def test_empty_translations_list_marks_every_key_missing_unit() -> None:
+    report = agy_reports.translation_report(
+        "m", {"b": "B", "a": "A"}, records()
+    )
+
+    assert report.translations == {}
+    assert report.problems == [
+        Problem(key="b", problem="missing"),
+        Problem(key="a", problem="missing"),
+    ]
+
+
+def test_key_colons_and_whitespace_are_kept_unit() -> None:
+    output = records((" General:save ", "Zapisz"))
+
+    report = agy_reports.translation_report(
+        "m", {" General:save ": "Save"}, output
+    )
+
+    assert report.translations == {" General:save ": "Zapisz"}
+    assert report.problems == []
+
+
+def test_namespaced_key_round_trips_unit() -> None:
+    output = TranslationOutput.model_validate(
+        {"translations": [{"key": "General:save", "text": "Zapisz"}]}
+    )
+
+    report = agy_reports.translation_report(
+        "m", {"General:save": "Save"}, output
+    )
+
+    assert report.translations == {"General:save": "Zapisz"}
+    assert report.problems == []
+
+
+@pytest.mark.usefixtures("fake_agy")
+def test_namespaced_key_round_trips_through_translate(
+    allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    structured = {
+        "translations": [
+            {"key": "General:save", "text": "Zapisz"},
+            {
+                "key": "General:itemsSelected",
+                "text": "Wybrano: {{count}}",
+            },
+        ]
+    }
+    monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(structured))
+    entries = {
+        "General:save": "Save",
+        "General:itemsSelected": "{{count}} selected",
+    }
+
+    raw = translate(allowlisted_repo, entries)
+
+    assert not raw.startswith("AGY-UNAVAILABLE")
+    result = json.loads(raw)
+    assert result["translations"] == {
+        "General:save": "Zapisz",
+        "General:itemsSelected": "Wybrano: {{count}}",
+    }
+    assert result["problems"] == []
 
 
 def test_i18n_reference_argument_change_reported_unit() -> None:
@@ -106,7 +224,7 @@ def test_i18n_reference_kept_intact_is_clean_unit() -> None:
 def test_translate_i18n_reference_argument_change_reported(
     allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    changed = {"translations": {"k": REFERENCE_CHANGED}}
+    changed = {"translations": [{"key": "k", "text": REFERENCE_CHANGED}]}
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(changed))
 
     result = json.loads(translate(allowlisted_repo, {"k": REFERENCE_SOURCE}))
@@ -119,7 +237,7 @@ def test_translate_i18n_reference_argument_change_reported(
 def test_translate_tag_attribute_change_reported(
     allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    changed = {"translations": {"link": LINK_CHANGED}}
+    changed = {"translations": [{"key": "link", "text": LINK_CHANGED}]}
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(changed))
 
     result = json.loads(translate(allowlisted_repo, {"link": LINK_SOURCE}))
@@ -133,7 +251,10 @@ def test_translate_placeholder_lost_reported(
     allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lost = {
-        "translations": {"greeting": "Cześć", "bye": "Do widzenia"},
+        "translations": [
+            {"key": "greeting", "text": "Cześć"},
+            {"key": "bye", "text": "Do widzenia"},
+        ],
     }
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(lost))
 
@@ -153,7 +274,10 @@ def test_translate_missing_and_extra_keys_reported(
     allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wrong_keys = {
-        "translations": {"greeting": "Cześć {{name}}", "farewell": "Pa"},
+        "translations": [
+            {"key": "greeting", "text": "Cześć {{name}}"},
+            {"key": "farewell", "text": "Pa"},
+        ],
     }
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(wrong_keys))
 
@@ -194,23 +318,57 @@ def test_nul_in_project_path_unavailable(fake_agy: FakeAgy) -> None:
     assert not fake_agy.ran()
 
 
-def test_translate_sends_no_tools_preamble_and_mapping_schema(
+def test_translate_sends_no_tools_preamble_and_record_list_schema(
     fake_agy: FakeAgy, allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(TRANSLATE_STRUCTURED))
     translate(allowlisted_repo, TRANSLATE_ENTRIES)
     argv = fake_agy.invocation().argv
-    schema = json.loads(argv[argv.index("--json-schema") + 1])
+    raw_schema = argv[argv.index("--json-schema") + 1]
+    schema = json.loads(raw_schema)
 
     assert argv[1].startswith(f"{NO_TOOLS_SENTENCE}\n\n")
-    assert schema["properties"]["translations"] == {
-        "additionalProperties": {"type": "string"},
-        "title": "Translations",
-        "type": "object",
-    }
-    assert "$defs" not in schema
+    assert schema["properties"]["translations"]["type"] == "array"
+    assert "$defs" not in raw_schema
+    assert "$ref" not in raw_schema
     jsonschema.validate(TRANSLATE_STRUCTURED, schema)
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"translations": [{"key": "a"}]}, schema)
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"translations": {"a": 3}}, schema)
+    for rejected in (
+        {"translations": {"General:save": "Zapisz"}},
+        {"translations": [{"key": "a"}]},
+        {"translations": [{"key": "a", "text": 3}]},
+    ):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(rejected, schema)
+
+
+@pytest.mark.usefixtures("fake_agy")
+def test_translate_rejects_old_mapping_payload(
+    allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = {"translations": {"greeting": "Cześć {{name}}", "bye": "Pa"}}
+    monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(old))
+
+    result = translate(allowlisted_repo, TRANSLATE_ENTRIES)
+
+    assert result.startswith("AGY-UNAVAILABLE: ")
+    assert "schema output invalid" in result
+
+
+@pytest.mark.usefixtures("fake_agy")
+def test_translate_duplicate_key_reported_first_text_kept(
+    allowlisted_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {
+        "translations": [
+            {"key": "bye", "text": "Pa"},
+            {"key": "bye", "text": "Do widzenia"},
+        ]
+    }
+    monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(payload))
+
+    result = json.loads(translate(allowlisted_repo, {"bye": "Goodbye"}))
+
+    assert result["translations"] == {"bye": "Pa"}
+    assert result["problems"] == [
+        {"key": "bye", "problem": "returned more than once"}
+    ]

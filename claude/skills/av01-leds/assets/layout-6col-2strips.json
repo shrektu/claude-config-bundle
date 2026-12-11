@@ -1,0 +1,35 @@
+{
+  "strip_length": 108,
+  "top_bend_trim": 1,
+  "effect": {
+    "pattern": "bounce",
+    "on_color": [180, 180, 180],
+    "off_color": [50, 50, 50]
+  },
+  "columns": {
+    "1": [0, 6],
+    "2": [7, 13],
+    "3": [14, 22],
+    "4": [23, 31],
+    "5": [32, 40],
+    "6": [41, 49]
+  },
+  "strips": [
+    {
+      "string": "decorative0",
+      "segment": 0,
+      "legs": [
+        {"segments": [0, 53], "direction": "up", "columns": [1, 2]},
+        {"segments": [54, 107], "direction": "down", "columns": [2, 3]}
+      ]
+    },
+    {
+      "string": "decorative1",
+      "segment": 0,
+      "legs": [
+        {"segments": [0, 53], "direction": "up", "columns": [5, 6]},
+        {"segments": [54, 107], "direction": "down", "columns": [4, 5]}
+      ]
+    }
+  ]
+}

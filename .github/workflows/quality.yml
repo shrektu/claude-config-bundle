@@ -1,0 +1,22 @@
+name: quality
+on: pull_request
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: aislop gate
+        run: npx --yes aislop@latest ci
+      - name: Install dupehound
+        run: |
+          curl -sL https://github.com/Rafaelpta/dupehound/releases/latest/download/dupehound-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          sudo mv dupehound /usr/local/bin/
+      - name: Block new duplicates
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: dupehound check --diff "origin/$BASE_REF" .

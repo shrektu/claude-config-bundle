@@ -12,6 +12,11 @@ from agy_context import (
     fit_lines,
 )
 from agy_reports import DatasheetOutput, TranslationOutput
+from pydantic import BaseModel
+
+REF_KEY = "$ref"
+REF_SEPARATOR = "/"
+DEFS_KEY = "$defs"
 
 SECTION_SEPARATOR = "\n\n"
 CALL_SITES_LABEL = "Call sites in unchanged files"
@@ -51,6 +56,15 @@ DATASHEET_NO_COMMANDS = (
 PLAN_READ_ONLY_NOTE = (
     "You may read files in the working directory, "
     "but you must never run commands."
+)
+
+PLANNER_SNAPSHOT_NOTE = (
+    "The workspace is a read-only snapshot of the working tree "
+    "(uncommitted and untracked files included): you cannot run builds "
+    "or tests and cannot create, edit or delete files. "
+    "The context is already attached: repo facts in "
+    "_context/repo-facts.txt, and the scope's attachments in "
+    "_context/attachments/."
 )
 
 PLAN_INSTRUCTIONS = """\
@@ -105,8 +119,9 @@ fact in correction. Return exactly one verdict for every claim id."""
 
 TRANSLATE_INSTRUCTIONS = """\
 You translate user interface strings. Translate every value of the JSON
-object below from {source} to {target} and return one entry per input key,
-using the key unchanged. Keep every placeholder byte for byte: {{{{name}}}},
+object below from {source} to {target} and return one object per input key,
+with the key copied unchanged into the key field and the translation in the
+text field. Keep every placeholder byte for byte: {{{{name}}}},
 {{name}}, %s, %d, HTML-like tags and $t(...) references must appear in the
 translation exactly as often as in the source. Do not add, drop or rename
 keys, and do not explain anything."""
@@ -149,7 +164,38 @@ and against it, and the cheapest experiment that confirms or kills it.
 Propose no fixes."""
 
 DATASHEET_SCHEMA = json.dumps(DatasheetOutput.model_json_schema())
-TRANSLATE_SCHEMA = json.dumps(TranslationOutput.model_json_schema())
+
+
+type JsonValue = (
+    str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None
+)
+
+
+def inline_refs(
+    node: JsonValue, definitions: Mapping[str, JsonValue]
+) -> JsonValue:
+    """Replace every $ref in a JSON schema node by its definition."""
+    if isinstance(node, list):
+        return [inline_refs(item, definitions) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if REF_KEY in node:
+        name = str(node[REF_KEY]).rsplit(REF_SEPARATOR, 1)[-1]
+        return inline_refs(definitions[name], definitions)
+    return {
+        key: inline_refs(value, definitions)
+        for key, value in node.items()
+        if key != DEFS_KEY
+    }
+
+
+def inlined_schema(model: type[BaseModel]) -> str:
+    """Serialise a model's JSON schema without $defs or $ref."""
+    schema = model.model_json_schema()
+    return json.dumps(inline_refs(schema, schema.get(DEFS_KEY, {})))
+
+
+TRANSLATE_SCHEMA = inlined_schema(TranslationOutput)
 
 
 class WriteKind(StrEnum):
@@ -200,6 +246,29 @@ def plan_prompt(
     if files:
         sections.append(files)
     sections.append(PLAN_OUTPUT_FORMAT)
+    return SECTION_SEPARATOR.join(sections)
+
+
+def planner_prompt(
+    template: str,
+    scope: str,
+    previous_plan: str,
+    feedback: str,
+    *,
+    files: str = "",
+) -> str:
+    """Compose the implementation plan prompt."""
+    sections = [
+        template.strip(),
+        READ_BATCH_RULE,
+        NO_GUESSING_RULE,
+        PLANNER_SNAPSHOT_NOTE,
+    ]
+    labelled(sections, "Scope", scope)
+    labelled(sections, "Previous plan", previous_plan)
+    labelled(sections, "Feedback on the previous plan", feedback)
+    if files:
+        sections.append(files)
     return SECTION_SEPARATOR.join(sections)
 
 

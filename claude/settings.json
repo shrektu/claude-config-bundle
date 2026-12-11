@@ -1,6 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "env": {},
+  "env": {
+    "AISLOP_NO_TELEMETRY": "1"
+  },
   "permissions": {
     "allow": [
       "Bash(git diff*)",
@@ -9,10 +11,10 @@
       "Agent(codex-runner)",
       "Agent(implementer)",
       "Agent(reviewer-opus)",
-      "Agent(gemini-review-runner)",
+      "Agent(atlassian)",
+      "Agent(scout)",
       "Agent(writer)",
       "Agent(ui-writer)",
-      "Agent(plan-gate-runner)",
       "mcp__codex-worker__*",
       "mcp__agy-worker__*",
       "Bash(python3 __HOME__/.claude/hooks/*)",
@@ -23,7 +25,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "model": "opus",
   "hooks": {
     "PreToolUse": [
       {
@@ -37,12 +39,6 @@
           },
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/verify-guard.py",
-            "timeout": 10,
-            "statusMessage": "verify-guard"
-          },
-          {
-            "type": "command",
             "command": "python3 __HOME__/.claude/hooks/git-policy.py",
             "timeout": 10,
             "statusMessage": "git-policy"
@@ -51,20 +47,7 @@
       },
       {
         "matcher": "Edit|Write|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/comment-guard.py",
-            "timeout": 10,
-            "statusMessage": "comment-guard"
-          },
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/tdd-guard.py",
-            "timeout": 10,
-            "statusMessage": "tdd-guard"
-          }
-        ]
+        "hooks": []
       },
       {
         "matcher": "Read",
@@ -79,14 +62,7 @@
       },
       {
         "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/delegation-guard.py",
-            "timeout": 10,
-            "statusMessage": "delegation-guard"
-          }
-        ]
+        "hooks": []
       },
       {
         "matcher": "mcp__codex-worker__.*",
@@ -96,17 +72,6 @@
             "command": "python3 __HOME__/.claude/hooks/codex-gate.py",
             "timeout": 10,
             "statusMessage": "codex-gate"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash -c 'payload=$(cat); case \"$payload\" in *commit*) printf \"%s\" \"$payload\" | python3 __HOME__/.claude/hooks/standards-gate.py;; esac'",
-            "timeout": 1200,
-            "statusMessage": "standards-gate"
           }
         ]
       }
@@ -134,54 +99,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/session-start-marker.py",
-            "timeout": 10,
-            "statusMessage": "session-start-marker"
-          }
-        ]
-      },
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "__HOME__/.claude/bin/habits list --repo \"$CLAUDE_PROJECT_DIR\"",
-            "timeout": 10,
-            "statusMessage": "habits"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/subagent-verify-check.py",
-            "timeout": 10,
-            "statusMessage": "subagent-verify-check"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/standards-gate.py",
-            "timeout": 480,
-            "statusMessage": "standards-gate"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/context-guard.py",
-            "timeout": 10,
-            "statusMessage": "context-guard"
+            "command": "bash -c 'root=$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel 2>/dev/null) || exit 0; cd \"$root\" && AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook baseline >/dev/null 2>&1; exit 0'",
+            "timeout": 120,
+            "statusMessage": "aislop baseline"
           }
         ]
       }
@@ -192,20 +112,34 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/autofix-on-edit.py",
-            "timeout": 40,
-            "statusMessage": "autofix"
+            "command": "AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook claude",
+            "timeout": 90,
+            "statusMessage": "aislop"
           }
         ]
-      },
+      }
+    ],
+    "Stop": [
       {
-        "matcher": "Agent|SendMessage",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 __HOME__/.claude/hooks/context-guard.py",
-            "timeout": 10,
-            "statusMessage": "context-guard"
+            "command": "AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook claude --stop",
+            "timeout": 300,
+            "statusMessage": "aislop quality gate"
+          }
+        ]
+      }
+    ],
+    "FileChanged": [
+      {
+        "matcher": ".aislop/config.yml|.aislop/config.yaml|.aislop/rules.yml|.aislop/rules.yaml|package.json",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook claude --on-file-changed",
+            "timeout": 60,
+            "statusMessage": "aislop baseline"
           }
         ]
       }
@@ -240,6 +174,10 @@
     },
     "claude-opus-5": {
       "effortLevel": "xhigh"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "medium",
+      "autoCompactWindow": 400000
     }
   },
   "tui": "fullscreen",

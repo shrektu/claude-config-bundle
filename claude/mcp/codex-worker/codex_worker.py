@@ -35,6 +35,11 @@ CODEX_NOT_FOUND_ERROR = (
 
 MODE_PLAN = "plan"
 MODE_CODE = "code"
+MODE_DEBUG = "debug"
+
+DEBUG_TASK = "debug consult"
+MISSING_PROBLEM_ERROR = "ERROR: problem is empty."
+MISSING_PROJECT_ERROR = "ERROR: project_path {root} is not a directory."
 
 
 class CodexProfile(NamedTuple):
@@ -49,9 +54,11 @@ LOW_VERBOSITY_OVERRIDE = 'model_verbosity="low"'
 
 
 MODE_PROFILES = {
-    MODE_PLAN: CodexProfile(model="gpt-6.1-sol", reasoning_effort="high"),
-    MODE_CODE: CodexProfile(model="gpt-6.1-sol", reasoning_effort="medium"),
+    MODE_PLAN: CodexProfile(model="gpt-6.2-sol", reasoning_effort="high"),
+    MODE_CODE: CodexProfile(model="gpt-6.2-sol", reasoning_effort="medium"),
 }
+
+DEBUG_PROFILE = CodexProfile(model="gpt-6.2-sol", reasoning_effort="high")
 
 MODE_FOCUS = {
     MODE_PLAN: """Review mode: PLAN CRITIQUE — you are reviewing a plan before a line of it is implemented.
@@ -227,6 +234,34 @@ Last line: PASS when there is no bug, otherwise FAIL.
 """.strip()
 
 
+def build_debug_prompt(
+    root: str, problem: str, evidence: str, extra_context: str
+) -> str:
+    """Build the prompt for a read-only root-cause consult."""
+    return f"""
+Read-only root-cause analysis. Never edit anything and propose no fix.
+Report a cause only where the evidence supports it; name what is
+missing when it does not.
+
+Root: {root}
+Problem: {problem}
+Evidence:
+{evidence}
+Context: {extra_context or "-"}
+
+Read only the code the evidence points to and what it directly
+calls or is called by. Do not scan the repo. Run a command only
+when one short check settles a real doubt.
+Output only the hypothesis blocks below, ranked most likely first,
+no preamble, no summary, no code, no fix:
+[H<n>] file:line — cause in one sentence
+for: the evidence that supports it
+against: the evidence that tells against it
+experiment: the cheapest check that confirms or kills it
+Last line: Most likely: H<n> — or Not enough evidence: <what is missing>
+""".strip()
+
+
 PROMPT_BUILDERS = {
     MODE_PLAN: build_plan_prompt,
     MODE_CODE: build_code_prompt,
@@ -353,9 +388,9 @@ def codex_review_changes(
     """
     Run Codex as a read-only adversarial REVIEWER.
 
-    mode "plan": critique of the orchestrator's plan before implementation — gpt-6.1-sol, reasoning
+    mode "plan": critique of the orchestrator's plan before implementation — gpt-6.2-sol, reasoning
     effort high; points out problems only. mode "code": final review of the implemented diff before
-    the PR — gpt-6.1-sol, reasoning effort medium, bugs only, tuned for
+    the PR — gpt-6.2-sol, reasoning effort medium, bugs only, tuned for
     the fewest tokens (no user config, low verbosity, one line per bug).
     `mode` is required; model and
     reasoning_effort default per mode.
@@ -405,6 +440,55 @@ def codex_review_changes(
 
     return f"""Codex review completed (mode={mode}, model={model}, reasoning_effort={reasoning_effort}, \
 sandbox={SANDBOX_MODE}).
+
+Findings:
+{(codex_run.last_message or codex_run.stdout)[-FINDINGS_LIMIT:]}
+"""
+
+
+@mcp.tool()
+def codex_debug_consult(  # noqa: PLR0913, PLR0917
+    problem: str,
+    evidence: str,
+    project_path: str | None = None,
+    extra_context: str = "",
+    model: str | None = None,
+    reasoning_effort: str | None = None,
+) -> str:
+    """Run Codex as a read-only root-cause consult; it never fixes."""
+    if not problem.strip():
+        return MISSING_PROBLEM_ERROR
+
+    root = resolve_project_path(project_path)
+    if not Path(root).is_dir():
+        return MISSING_PROJECT_ERROR.format(root=root)
+    prompt = build_debug_prompt(root, problem, evidence, extra_context)
+    job = CodexJob(
+        root=root,
+        prompt=prompt,
+        model=model or DEBUG_PROFILE.model,
+        reasoning_effort=reasoning_effort or DEBUG_PROFILE.reasoning_effort,
+        overrides=["-c", f'sandbox_mode="{SANDBOX_MODE}"'],
+        timeout=REVIEW_TIMEOUT_SECONDS,
+        task=DEBUG_TASK,
+    )
+    try:
+        codex_run = run_codex(job)
+    except CodexUnavailableError as error:
+        return str(error)
+
+    if codex_run.returncode != 0:
+        error_message = (
+            "ERROR: Codex debug consult exited with code "
+            f"{codex_run.returncode}."
+        )
+        return f"""{error_message}
+
+{format_streams(codex_run)}
+"""
+
+    return f"""Codex debug consult completed (model={job.model}, \
+reasoning_effort={job.reasoning_effort}, sandbox={SANDBOX_MODE}).
 
 Findings:
 {(codex_run.last_message or codex_run.stdout)[-FINDINGS_LIMIT:]}
