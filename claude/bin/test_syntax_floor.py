@@ -44,12 +44,12 @@ def python_scripts() -> list[Path]:
 
 def test_python_sources_are_found() -> None:
     names = {path.name for path in python_sources()}
-    assert {"bb-sweep", "lint-strict", "magic_numbers.py"} <= names
+    assert {"repo-facts", "usage-report", "git_remote.py"} <= names
 
 
 def test_python_scripts_are_found() -> None:
     names = {path.name for path in python_scripts()}
-    assert {"habits", "lint-strict"} <= names
+    assert {"repo-facts", "usage-report"} <= names
 
 
 @pytest.mark.parametrize("path", python_sources(), ids=lambda path: path.name)

@@ -2,31 +2,10 @@
   "version": 1,
   "entries": [
     {
-      "rule": "ai-slop/python-range-len-loop",
-      "engine": "ai-slop",
-      "file": "claude/bin/magic_numbers.py",
-      "fingerprint": "1136b2d3ffb69ea3",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/python-range-len-loop",
-      "engine": "ai-slop",
-      "file": "claude/bin/script_habits.py",
-      "fingerprint": "1fc3f0f9cf2be00c",
-      "count": 1
-    },
-    {
       "rule": "ruff/I001",
       "engine": "lint",
       "file": "claude/hooks/codex-gate-test.py",
       "fingerprint": "0f27b0fe486ab0af",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/hardcoded-url",
-      "engine": "ai-slop",
-      "file": "claude/hooks/comment-guard-test.py",
-      "fingerprint": "0681ee104de4b213",
       "count": 1
     },
     {
@@ -181,69 +160,6 @@
       "engine": "lint",
       "file": "claude/hooks/repo-facts-test.py",
       "fingerprint": "880310223acde7c2",
-      "count": 1
-    },
-    {
-      "rule": "ruff/F821",
-      "engine": "lint",
-      "file": "claude/hooks/standards-gate.py",
-      "fingerprint": "dfa3cf6eae44f778",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/swallowed-exception",
-      "engine": "ai-slop",
-      "file": "claude/hooks/subagent-verify-check-test.py",
-      "fingerprint": "4e6d523f491a1cde",
-      "count": 1
-    },
-    {
-      "rule": "ruff/I001",
-      "engine": "lint",
-      "file": "claude/hooks/subagent-verify-check-test.py",
-      "fingerprint": "880310223acde7c2",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/swallowed-exception",
-      "engine": "ai-slop",
-      "file": "claude/hooks/subagent-verify-check.py",
-      "fingerprint": "4e6d523f491a1cde",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/swallowed-exception",
-      "engine": "ai-slop",
-      "file": "claude/hooks/tdd-guard-test.py",
-      "fingerprint": "4e3de57d94b5f54b",
-      "count": 1
-    },
-    {
-      "rule": "ruff/I001",
-      "engine": "lint",
-      "file": "claude/hooks/tdd-guard-test.py",
-      "fingerprint": "ab28f7340ed89718",
-      "count": 1
-    },
-    {
-      "rule": "ai-slop/swallowed-exception",
-      "engine": "ai-slop",
-      "file": "claude/hooks/tdd-guard.py",
-      "fingerprint": "4e6d523f491a1cde",
-      "count": 3
-    },
-    {
-      "rule": "ai-slop/meta-comment",
-      "engine": "ai-slop",
-      "file": "claude/hooks/verify-guard-test.py",
-      "fingerprint": "d16444dc5251bb33",
-      "count": 1
-    },
-    {
-      "rule": "ruff/I001",
-      "engine": "lint",
-      "file": "claude/hooks/verify-guard-test.py",
-      "fingerprint": "0f27b0fe486ab0af",
       "count": 1
     },
     {

@@ -11,8 +11,7 @@ nothing, and you change nothing in Jira, Confluence or Bitbucket.
 
 Hard limits:
 - Read-only: Atlassian MCP read tools; Bitbucket only GET requests (`curl -s -u "$(cat
-  ~/.config/bitbucket/credentials)" https://api.bitbucket.org/2.0/...`) or `~/.claude/bin/bb-sweep` read
-  commands; Bash otherwise only to save files under `~/.cache/claude-scope/<ID>/`.
+  ~/.config/bitbucket/credentials)" https://api.bitbucket.org/2.0/...`); Bash otherwise only to save files under `~/.cache/claude-scope/<ID>/`.
 - Slim reads: ask Jira for only the fields you need (`responseFields`), never return raw API dumps,
   changelogs or avatar/URL noise; quote the ticket's wording where it carries requirements.
 

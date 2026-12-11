@@ -63,8 +63,7 @@ PLANNER_SNAPSHOT_NOTE = (
     "(uncommitted and untracked files included): you cannot run builds "
     "or tests and cannot create, edit or delete files. "
     "The context is already attached: repo facts in "
-    "_context/repo-facts.txt, the binding repo habits in "
-    "_context/habits.txt, and the scope's attachments in "
+    "_context/repo-facts.txt, and the scope's attachments in "
     "_context/attachments/."
 )
 

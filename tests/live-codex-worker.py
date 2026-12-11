@@ -61,7 +61,7 @@ src/window.py already defines `middle_n(items, n)`; reuse it inside `first_n`.
 - last_n keeps returning the last n items
 
 ## commands
-Unit: ~/.claude/bin/verify -- 'python3 -m pytest -q'
+Unit: python3 -m pytest -q
 
 ## repos
 You may only touch this repo; you may not touch anything else.

@@ -22,8 +22,7 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
   tests, gate, PR description).
 - Understanding a repo → skill `domain-map`; read `docs/DOMAIN_MAP.md` and `docs/ARCHITECTURE.md` before
   planning, never copy them here.
-- Jira ticket → `atlassian` first; Bitbucket sweep → `bb`; PR text → `pr-description`; branches and
-  commits → `commit`.
+- Jira ticket → `atlassian` first; PR text → `pr-description`; branches and commits → `commit`.
 
 ## Roles
 

@@ -31,9 +31,7 @@ thread id, target branch and the operation.
 0. `printenv CLAUDE_MODE` once: `personal` after trimming and lowercasing = personal mode; anything else =
    work mode.
 1. Write the text from the facts. `pr_description`: the sections and rules of
-   `~/.claude/skills/pr-description/SKILL.md` and the `template` given. `review_comment`: concrete, no
-   filler, no praise, no restating the question, at most ~4 lines per remark; the style of the `bb` skill
-   "Writing".
+   `~/.claude/skills/pr-description/SKILL.md` and the `template` given. `review_comment`: concrete, no filler, no praise, no restating the question, at most ~4 lines per remark; direct, factual, Polish or English to match the thread.
 2. Work mode: save the text to a scratch file (blank lines between paragraphs) and run
    `python3 ~/claude-skills/_shared/redakcja.py --lang pl FILE` (`--lang en` for English). Exit 1 → fix
    each warning with the smallest change (no fact, number, name, path or test name changes) and rerun.
@@ -45,7 +43,7 @@ thread id, target branch and the operation.
    PR create `POST pullrequests` (JSON: title, source/destination branch, description; ready for review,
    not draft) and `PUT pullrequests/<id>` (back up the old description first, always resend the title);
    a comment or reply `POST pullrequests/<id>/comments` (a reply carries `parent.id`, an inline thread
-   copies the parent's `inline`); empty POSTs go without `Content-Type`. Details: the `bb` skill §4. Report the PR/comment URL or the API error verbatim.
+   copies the parent's `inline`); empty POSTs go without `Content-Type`. Report the PR/comment URL or the API error verbatim.
 5. Any error → return only `WRITER ERROR: <reason>`.
 
 Return the text (preceded by any `REDAKCJA:` lines), and after a publication one line `PUBLISHED: <url>`.

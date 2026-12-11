@@ -6,11 +6,11 @@
 
 - **`install.sh` / `export.sh` / `retire.json`**: Pakowanie, sanityzacja i instalacja konfiguracji w `~/.claude` oraz `~/.codex` z zachowaniem lokalnych ustawień maszyny. Publiczne API: CLI (`install.sh`, `export.sh [OUT_DIR]`).
 - **`claude/hooks/`**: Lekkie skrypty Pythona wywoływane przez Claude Code na zdarzeniach `PreToolUse` i `SessionStart` (`git-guard.py`, `git-policy.py`, `read-guard.py`, `codex-gate.py`, `mode-notice.py`). Publiczne API: interfejs stdin/stdout JSON zgodny z kontraktem hooków Claude Code.
-- **`claude/bin/`**: Samodzielne narzędzia CLI wspierające sesję i przegląd kodu (`repo-facts`, `usage-report`, `bb-sweep`, `bb-poll`). Publiczne API: wywołania CLI z flagami oraz kodem wyjścia.
+- **`claude/bin/`**: Samodzielne narzędzia CLI wspierające sesję (`repo-facts`, `usage-report`). Publiczne API: wywołania CLI z flagami oraz kodem wyjścia.
 - **`claude/mcp/agy-worker/`**: Serwer MCP Argon uruchamiający `agy` w piaskownicy `bubblewrap` do przeglądów, planowania, pisania i analizy PDF. Publiczne API: narzędzia FastMCP w `agy_worker.py`.
 - **`claude/mcp/codex-worker/`**: Serwer MCP pośredniczący w wywołaniach Codex CLI. Publiczne API: narzędzia FastMCP w `codex_worker.py`.
 - **`claude/agents/`, `claude/skills/`, `claude/templates/`**: Deklaratywne definicje ról, umiejętności i szablonów dla orkiestratora oraz subagentów.
-- **`tests/`**: Testy integracyjne i roundtrip paczki (`install-roundtrip.sh`, `check_text.py`).
+- **`tests/`**: Testy integracyjne i roundtrip paczki (`install-roundtrip.sh`).
 
 ## Gdzie żyje logika biznesowa
 

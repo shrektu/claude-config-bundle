@@ -90,12 +90,9 @@ PLANNER_TEMPLATE_PARTS = (
     "gemini-planner.md",
 )
 REPO_FACTS_PARTS = (".claude", "bin", "repo-facts")
-HABITS_PARTS = (".claude", "bin", "habits")
 CONTEXT_DIR = "_context"
 CONTEXT_ATTACHMENTS_DIR = f"{CONTEXT_DIR}/attachments"
 REPO_FACTS_CONTEXT_PATH = f"{CONTEXT_DIR}/repo-facts.txt"
-HABITS_CONTEXT_PATH = f"{CONTEXT_DIR}/habits.txt"
-HABITS_MAX_CHARS = "60000"
 CONTEXT_COMMAND_TIMEOUT_SECONDS = 120
 
 
@@ -329,25 +326,11 @@ def planner_attachments(paths: Sequence[str]) -> dict[str, bytes]:
 def planner_context(root: Path, paths: Sequence[str]) -> dict[str, bytes]:
     """Build the _context files of the planner workspace."""
     facts = Path.home().joinpath(*REPO_FACTS_PARTS)
-    habits = Path.home().joinpath(*HABITS_PARTS)
-    context = {
-        REPO_FACTS_CONTEXT_PATH: host_command_output(
-            [str(facts), str(root)], facts.name
-        ).encode(TEXT_ENCODING),
-        HABITS_CONTEXT_PATH: host_command_output(
-            [
-                str(habits),
-                "list",
-                "--repo",
-                str(root),
-                "--max-chars",
-                HABITS_MAX_CHARS,
-            ],
-            habits.name,
-        ).encode(TEXT_ENCODING),
+    repo_facts = host_command_output([str(facts), str(root)], facts.name)
+    return {
+        REPO_FACTS_CONTEXT_PATH: repo_facts.encode(TEXT_ENCODING),
+        **planner_attachments(paths),
     }
-    context.update(planner_attachments(paths))
-    return context
 
 
 def write_plan(request: PlannerRequest) -> str:

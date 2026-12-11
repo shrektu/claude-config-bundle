@@ -15,13 +15,10 @@ PLANNER_TEMPLATE = (
     "Write the plan.\n"
 )
 FACTS_SCRIPT = "#!/bin/sh\necho 'repo-facts: '$1\n"
-HABITS_SCRIPT = "#!/bin/sh\necho 'habits: '$*\n"
 REPO_FACTS_FILE = ".claude/bin/repo-facts"
-HABITS_FILE = ".claude/bin/habits"
 TEMPLATE_FILE = ".claude/templates/gemini-planner.md"
 SNAPSHOT_NOTE = "read-only snapshot of the working tree"
 CONTEXT_FACTS_FILE = "_context/repo-facts.txt"
-CONTEXT_HABITS_FILE = "_context/habits.txt"
 ATTACHMENT_CONTEXT_FILE = "_context/attachments/mockup.txt"
 
 
@@ -35,7 +32,6 @@ def write_executable(path: Path, source: str) -> None:
 def planner_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "planner-home"
     write_executable(home / REPO_FACTS_FILE, FACTS_SCRIPT)
-    write_executable(home / HABITS_FILE, HABITS_SCRIPT)
     template = home / TEMPLATE_FILE
     template.parent.mkdir(parents=True, exist_ok=True)
     template.write_text(PLANNER_TEMPLATE)
@@ -121,9 +117,6 @@ def test_agy_plan_workspace_has_context_files(
     invocation = fake_agy.invocation()
     root = allowlisted_repo.resolve()
     assert invocation.files[CONTEXT_FACTS_FILE] == f"repo-facts: {root}\n"
-    assert invocation.files[CONTEXT_HABITS_FILE] == (
-        f"habits: list --repo {root} --max-chars 60000\n"
-    )
     assert invocation.files[ATTACHMENT_CONTEXT_FILE] == "ATTACHMENT"
     assert list(fake_agy.work_dir.iterdir()) == []
 
@@ -157,7 +150,7 @@ def test_agy_plan_fails_when_template_missing(
 
 @pytest.mark.parametrize(
     ("script", "label"),
-    [(REPO_FACTS_FILE, "repo-facts"), (HABITS_FILE, "habits")],
+    [(REPO_FACTS_FILE, "repo-facts")],
 )
 def test_agy_plan_fails_when_repo_facts_fails(
     fake_agy: FakeAgy,

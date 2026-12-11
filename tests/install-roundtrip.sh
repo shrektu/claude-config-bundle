@@ -99,7 +99,8 @@ RETIRED_HOME_FILES="bin/feature-worktree bin/feature-worktree-test.sh bin/qualit
   hooks/edit_texts.py hooks/lint-guard.py hooks/lint-guard-test.py hooks/shell_words.py \
   mcp/codex-worker/codex_worker_test.py skills/quality-bar/SKILL.md skills/tdd/SKILL.md \
   agents/implementer-strong.md skills/rownolegle/SKILL.md skills/epik/SKILL.md skills/teksty-ui/SKILL.md \
-  skills/qa/references/scenariusze.md bin/ai-review-gate bin/test_ai_review_gate.py bin/review-checkpoint"
+  skills/qa/references/scenariusze.md bin/ai-review-gate bin/test_ai_review_gate.py bin/review-checkpoint \
+  bin/bb-sweep lessons/habits.json skills/bb/SKILL.md"
 for f in $RETIRED_HOME_FILES; do
   mkdir -p "$(dirname "$H1/.claude/$f")"
   echo "retired content" > "$H1/.claude/$f"
@@ -124,7 +125,7 @@ check_file "$H1/.claude/bundle/retire.json"
 check_file "$H1/.claude/bundle/install.sh"
 check_file "$H1/.codex/AGENTS.md"
 check_file "$H1/.claude/bin/repo-facts"
-for tool in habits lint-strict usage-report verify; do
+for tool in repo-facts usage-report; do
   check_exec "$H1/.claude/bin/$tool"
 done
 for tool in ai-review-gate test_ai_review_gate.py review-checkpoint; do
@@ -133,16 +134,10 @@ done
 check_file "$H1/.claude/agents/implementer.md"
 CHECKS=$((CHECKS + 1))
 if grep -qF "old agent" "$H1/.claude/agents/implementer.md"; then fail "implementer.md was not replaced by the bundle version"; fi
-for hook in git-guard verify-guard read-guard codex-gate standards-gate autofix-on-edit context-guard session-start-marker; do
+for hook in git-guard read-guard codex-gate context-guard mode-notice payload-probe; do
   check_file "$H1/.claude/hooks/$hook.py"
 done
 check_file "$H1/.claude/hooks/git-policy.py"
-check_file "$H1/.claude/hooks/delegation-guard.py"
-check_file "$H1/.claude/hooks/subagent-verify-check.py"
-check_file "$H1/.claude/hooks/tdd-guard.py"
-check_file "$H1/.claude/hooks/tdd-guard-test.py"
-check_file "$H1/.claude/hooks/comment-guard.py"
-check_file "$H1/.claude/hooks/comment-guard-test.py"
 for f in $RETIRED_HOME_FILES; do
   check_gone "$H1/.claude/$f"
   CHECKS=$((CHECKS + 1))
@@ -172,8 +167,8 @@ done
 CHECKS=$((CHECKS + 1))
 AGENTS_LEFT=$(cd "$H1/.claude/agents" && ls | LC_ALL=C sort | tr '\n' ' ')
 [ "$AGENTS_LEFT" = "atlassian.md codex-runner.md implementer.md reviewer-opus.md scout.md ui-writer.md writer.md " ] || fail "agents left after install: $AGENTS_LEFT"
-check_grep "$WORK/install1.log" "for t in tdd-guard " "install log: post-install hint runs the tdd-guard matrix"
-check_grep "$WORK/install1.log" " comment-guard " "install log: post-install hint runs the comment-guard matrix"
+check_grep "$WORK/install1.log" "for t in codex-gate " "install log: post-install hint runs the hook matrix"
+check_grep "$WORK/install1.log" " git-guard " "install log: post-install hint runs git-guard"
 check_grep "$WORK/install1.log" "test_codex_worker.py" "install log: post-install hint names the worker test"
 check_grep "$WORK/install1.log" "and agy-worker must show Connected" "install log: checklist asks for agy-worker Connected"
 check_grep "$WORK/install1.log" "agy-worker/.venv/bin/python -m pytest" "install log: checklist runs the agy-worker tests"
@@ -295,14 +290,13 @@ check "installed export.sh exit status (see $WORK/export.log)" $?
 check_file "$EXPORTED/retire.json"
 check_file "$EXPORTED/claude/hooks/git-policy.py"
 check_file "$EXPORTED/claude/bin/repo-facts"
-for tool in habits lint-strict verify; do
+for tool in repo-facts usage-report; do
   check_exec "$EXPORTED/claude/bin/$tool"
 done
 for tool in ai-review-gate review-checkpoint; do
   check_gone "$EXPORTED/claude/bin/$tool"
 done
-check_file "$EXPORTED/claude/hooks/tdd-guard.py"
-check_file "$EXPORTED/claude/hooks/comment-guard.py"
+check_file "$EXPORTED/claude/hooks/git-guard.py"
 check_gone "$EXPORTED/claude/lint"
 check_gone "$EXPORTED/claude/mcp/codex-worker/codex_worker_test.py"
 check_file "$EXPORTED/claude/mcp/agy-worker/agy_worker.py"
@@ -344,7 +338,7 @@ done < <(find "$EXPORTED/claude" -path '*/__pycache__' -prune -o -type f ! -name
 check_file "$H2/.claude/templates/implementer.md"
 check_file "$H2/.claude/hooks/git-policy.py"
 check_file "$H2/.claude/bundle/retire.json"
-check_file "$H2/.claude/hooks/tdd-guard.py"
+check_file "$H2/.claude/hooks/git-guard.py"
 check_grep "$H2/.claude/settings.json" "$H2/.claude/hooks/git-guard.py" "second home: rendered path"
 check_grep "$WORK/install3.log" "mode: work (default; set env CLAUDE_MODE=personal on a private machine)" "fresh home: work mode line"
 CHECKS=$((CHECKS + 1))

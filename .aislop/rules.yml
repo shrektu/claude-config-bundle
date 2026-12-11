@@ -14,11 +14,6 @@ rules:
     from: "claude/hooks/**"
     forbid: "codex_worker"
     severity: warning
-  - name: hooks-no-bin-import
-    type: forbid_import_from_path
-    from: "claude/hooks/**"
-    forbid: "magic_numbers"
-    severity: warning
   - name: bin-no-mcp-import
     type: forbid_import_from_path
     from: "claude/bin/**"
