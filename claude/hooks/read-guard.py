@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """PreToolUse(Read) hook: denies whole-file reads of large files, offering an outline instead."""
+
 import json
 import os
 import re
@@ -37,14 +38,19 @@ def truncate(line):
 
 
 def build_outline(lines):
-    matches = [(n, line) for n, line in enumerate(lines, start=1) if DEFINITION_RE.match(line)]
+    matches = [
+        (n, line) for n, line in enumerate(lines, start=1) if DEFINITION_RE.match(line)
+    ]
     if matches:
         shown = matches[:MAX_OUTLINE_LINES]
         outline = [f"{n}: {truncate(line)}" for n, line in shown]
         if len(matches) > MAX_OUTLINE_LINES:
             outline.append(f"... {len(matches) - MAX_OUTLINE_LINES} more")
         return outline
-    return [f"{i}: {truncate(line)}" for i, line in enumerate(lines[:FALLBACK_LINES], start=1)]
+    return [
+        f"{i}: {truncate(line)}"
+        for i, line in enumerate(lines[:FALLBACK_LINES], start=1)
+    ]
 
 
 def deny(path, line_count, approx_tokens, outline, truncated):
@@ -58,20 +64,27 @@ def deny(path, line_count, approx_tokens, outline, truncated):
     while len(reason) > REASON_BUDGET and lines:
         lines.pop()
         reason = header + "\n".join(lines)
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": reason,
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": reason,
+                }
+            }
+        )
+    )
     sys.exit(0)
 
 
 def main():
     try:
         payload = json.load(sys.stdin)
-        if not isinstance(payload, dict) or payload.get("tool_name") not in (None, "Read"):
+        if not isinstance(payload, dict) or payload.get("tool_name") not in (
+            None,
+            "Read",
+        ):
             return
         tool_input = payload.get("tool_input")
         if not isinstance(tool_input, dict):

@@ -172,9 +172,7 @@ def image_path(line: str, prefix: str) -> str | None:
     return None if path == NO_FILE else unquote_path(path).removeprefix(prefix)
 
 
-def read_hunk(
-    lines: Sequence[str], start: int, header: Match[str]
-) -> tuple[Hunk, int]:
+def read_hunk(lines: Sequence[str], start: int, header: Match[str]) -> tuple[Hunk, int]:
     """Read the body of a hunk and return it with the next line index."""
     old_left = 1 if header[1] is None else int(header[1])
     new_left = 1 if header[3] is None else int(header[3])
@@ -286,9 +284,7 @@ def hunk_names(hunk: Hunk, image: Sequence[str]) -> Iterator[str]:
             scanned = False
         else:
             if not scanned and content.strip():
-                yield from enclosing_names(
-                    image, new_line, indentation(content)
-                )
+                yield from enclosing_names(image, new_line, indentation(content))
                 scanned = True
             if name := definition_name(content):
                 yield name
@@ -296,9 +292,7 @@ def hunk_names(hunk: Hunk, image: Sequence[str]) -> Iterator[str]:
             new_line += 1
 
 
-def changed_names(
-    diff: str, read_post_image: Callable[[str], str | None]
-) -> list[str]:
+def changed_names(diff: str, read_post_image: Callable[[str], str | None]) -> list[str]:
     """Return the names a diff defines or changes, first seen first."""
     names: dict[str, None] = {}
     for file in parse_diff(diff):
@@ -326,9 +320,7 @@ def select_call_sites(
     without_sites: list[str] = []
     for name in names:
         sites = [
-            hit
-            for hit in hits
-            if hit.name == name and hit.path not in excluded_paths
+            hit for hit in hits if hit.name == name and hit.path not in excluded_paths
         ]
         if not sites:
             without_sites.append(name)
@@ -345,9 +337,7 @@ def ordered_paths(paths: Sequence[str], changed: frozenset[str]) -> list[str]:
     """Sort paths, those next to changed files first."""
     changed_dirs = {posixpath.dirname(path) for path in changed}
     near = [path for path in paths if posixpath.dirname(path) in changed_dirs]
-    far = [
-        path for path in paths if posixpath.dirname(path) not in changed_dirs
-    ]
+    far = [path for path in paths if posixpath.dirname(path) not in changed_dirs]
     return [*sorted(near), *sorted(far)]
 
 

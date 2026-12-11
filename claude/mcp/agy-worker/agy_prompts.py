@@ -54,8 +54,7 @@ DATASHEET_NO_COMMANDS = (
     "Use only the attached document; never run commands and never write files."
 )
 PLAN_READ_ONLY_NOTE = (
-    "You may read files in the working directory, "
-    "but you must never run commands."
+    "You may read files in the working directory, but you must never run commands."
 )
 
 PLANNER_SNAPSHOT_NOTE = (
@@ -171,9 +170,7 @@ type JsonValue = (
 )
 
 
-def inline_refs(
-    node: JsonValue, definitions: Mapping[str, JsonValue]
-) -> JsonValue:
+def inline_refs(node: JsonValue, definitions: Mapping[str, JsonValue]) -> JsonValue:
     """Replace every $ref in a JSON schema node by its definition."""
     if isinstance(node, list):
         return [inline_refs(item, definitions) for item in node]
@@ -300,9 +297,7 @@ def code_review_prompt(
     if diff is None:
         sections.extend([*context, CODE_REVIEW_OUTPUT_FORMAT])
     else:
-        sections.extend(
-            [CODE_REVIEW_OUTPUT_FORMAT, f"Diff:\n{diff}", *context]
-        )
+        sections.extend([CODE_REVIEW_OUTPUT_FORMAT, f"Diff:\n{diff}", *context])
     return SECTION_SEPARATOR.join(sections)
 
 
@@ -362,9 +357,7 @@ def room_for_section(prompt: str, limit: int, cap: int) -> int:
     return min(cap, room)
 
 
-def files_section(
-    build: Callable[[str], str], paths: Sequence[str], limit: int
-) -> str:
+def files_section(build: Callable[[str], str], paths: Sequence[str], limit: int) -> str:
     """Fit the repository file list into what the prompt leaves."""
     budget = room_for_section(build(""), limit, MAX_FILE_LIST_BYTES)
     return fit_lines(FILES_HEADER, paths, budget, more_files_line)
@@ -387,9 +380,7 @@ def fit_code_review(
     """Fit call sites, the diff and the file list under the limit."""
     attached = code_review_prompt(*focus, diff=None)
     budget = room_for_section(attached, limit, MAX_CALL_SITES_BYTES)
-    sites = fit_lines(
-        CALL_SITES_HEADER, call_site_lines, budget, more_sites_line
-    )
+    sites = fit_lines(CALL_SITES_HEADER, call_site_lines, budget, more_sites_line)
     inline = code_review_prompt(*focus, diff=diff, call_sites=sites)
     diff_inline = byte_size(inline) <= limit
 

@@ -56,9 +56,7 @@ def test_snapshot_includes_uncommitted_and_untracked_excludes_ignored(
     }
 
 
-def test_repo_without_commits_unavailable(
-    fake_agy: FakeAgy, tmp_path: Path
-) -> None:
+def test_repo_without_commits_unavailable(fake_agy: FakeAgy, tmp_path: Path) -> None:
     repo = tmp_path / "fresh"
     repo.mkdir()
     git(repo, "init", "-q")
@@ -98,9 +96,7 @@ def test_unrelated_missing_worktree_stays_registered(
 
     result = plan_review(allowlisted_repo)
 
-    registered = git_output(
-        allowlisted_repo, "worktree", "list", "--porcelain"
-    )
+    registered = git_output(allowlisted_repo, "worktree", "list", "--porcelain")
     assert result.startswith("Gemini review completed")
     assert f"worktree {other}" in registered
     assert list(fake_agy.work_dir.iterdir()) == []
@@ -119,9 +115,7 @@ def test_drop_worktree_fallback_removes_only_its_own_directories(
 
     agy_workspace.drop_worktree(allowlisted_repo, mine, mine_admin)
 
-    registered = git_output(
-        allowlisted_repo, "worktree", "list", "--porcelain"
-    )
+    registered = git_output(allowlisted_repo, "worktree", "list", "--porcelain")
     assert not mine.exists()
     assert not mine_admin.exists()
     assert other_admin.exists()
@@ -277,9 +271,7 @@ def test_snapshot_includes_force_added_ignored_file(
         allowlisted_repo, tmp_path / "snapshot.index"
     )
 
-    files = git_output(
-        allowlisted_repo, "ls-tree", "-r", "--name-only", commit
-    ).split()
+    files = git_output(allowlisted_repo, "ls-tree", "-r", "--name-only", commit).split()
     assert IGNORED_FILE in files
     assert (allowlisted_repo / ".git" / "index").read_bytes() == index_before
 
@@ -320,9 +312,7 @@ def test_grep_words_attributes_each_line_to_whole_word_names(
         **{"a.txt": "total(1)\nsubtotal(2)\ntotal and discount\n"},
     )
 
-    hits = agy_workspace.grep_words(
-        allowlisted_repo, commit, ["total", "discount"]
-    )
+    hits = agy_workspace.grep_words(allowlisted_repo, commit, ["total", "discount"])
 
     assert hits == [
         agy_workspace.GrepHit("total", "a.txt", 1, "total(1)"),

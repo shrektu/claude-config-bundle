@@ -2,6 +2,7 @@
 """PreToolUse(Bash) hook: git branch rule (only work branches may be moved) + commit message rule.
 By design constructs that hide the cwd or the git word (scripts, eval, $GIT, `!` aliases, exotic heredoc or
 case nesting) are not classified - git-guard carries the same class of blind spots."""
+
 import json
 import os
 import pathlib
@@ -14,13 +15,51 @@ from typing import NamedTuple
 import shell_lexer
 
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
-KEYWORDS = {"if", "then", "elif", "else", "fi", "while", "until", "do", "done", "case", "esac", "!", "function"}
+KEYWORDS = {
+    "if",
+    "then",
+    "elif",
+    "else",
+    "fi",
+    "while",
+    "until",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "!",
+    "function",
+}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = {"env", "command", "builtin", "exec", "sudo", "doas", "nice", "ionice", "time", "nohup",
-            "xargs", "timeout", "stdbuf", "chronic", "unbuffer", "watch"}
+WRAPPERS = {
+    "env",
+    "command",
+    "builtin",
+    "exec",
+    "sudo",
+    "doas",
+    "nice",
+    "ionice",
+    "time",
+    "nohup",
+    "xargs",
+    "timeout",
+    "stdbuf",
+    "chronic",
+    "unbuffer",
+    "watch",
+}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 SHELL_OPTS_WITH_ARG = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
-GIT_GLOBAL_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+GIT_GLOBAL_OPTS_WITH_ARG = {
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+    "--config-env",
+}
 SUBST_FORMAT = "__subst_%d__"
 REDIRECT_FORMAT = "__redir_%d__"
 PLACEHOLDER_RE = re.compile(r"__(?:subst|redir)_(\d+)__")
@@ -96,8 +135,16 @@ SHORT_VALUE_OPTS = {
     "update-ref": "m",
 }
 LONG_VALUE_OPTS = {
-    "commit": {"--message", "--file", "--reuse-message", "--reedit-message", "--template", "--fixup", "--squash",
-               "--trailer"},
+    "commit": {
+        "--message",
+        "--file",
+        "--reuse-message",
+        "--reedit-message",
+        "--template",
+        "--fixup",
+        "--squash",
+        "--trailer",
+    },
     "tag": {"--message", "--file", "--local-user"},
     "branch": {"--set-upstream-to"},
     "merge": {
@@ -113,39 +160,185 @@ LONG_VALUE_OPTS = {
     "update-ref": {"-m"},
 }
 
-MUTATION_SUBS = frozenset({"commit", "merge", "rebase", "cherry-pick", "revert", "am", "reset", "push", "pull",
-                           "tag", "branch", "update-ref", "symbolic-ref", "filter-branch", "filter-repo",
-                           "replace", "notes"})
-NEUTRAL_SUBS = frozenset({"status", "log", "diff", "show", "fetch", "remote", "config", "add", "rm", "mv",
-                          "apply", "stash", "checkout", "switch", "restore", "clean", "clone", "init",
-                          "worktree", "submodule", "bisect", "blame", "describe", "grep", "shortlog",
-                          "reflog", "rev-parse", "rev-list", "ls-files", "ls-tree", "ls-remote", "cat-file",
-                          "merge-base", "name-rev", "cherry", "range-diff", "format-patch", "send-email",
-                          "request-pull", "bundle", "archive", "gc", "fsck", "prune", "maintenance",
-                          "sparse-checkout", "check-ignore", "check-attr", "count-objects", "difftool",
-                          "mergetool", "verify-commit", "verify-tag", "whatchanged", "annotate", "help",
-                          "version", "hash-object", "for-each-ref", "update-index", "diff-tree", "gui"})
+MUTATION_SUBS = frozenset(
+    {
+        "commit",
+        "merge",
+        "rebase",
+        "cherry-pick",
+        "revert",
+        "am",
+        "reset",
+        "push",
+        "pull",
+        "tag",
+        "branch",
+        "update-ref",
+        "symbolic-ref",
+        "filter-branch",
+        "filter-repo",
+        "replace",
+        "notes",
+    }
+)
+NEUTRAL_SUBS = frozenset(
+    {
+        "status",
+        "log",
+        "diff",
+        "show",
+        "fetch",
+        "remote",
+        "config",
+        "add",
+        "rm",
+        "mv",
+        "apply",
+        "stash",
+        "checkout",
+        "switch",
+        "restore",
+        "clean",
+        "clone",
+        "init",
+        "worktree",
+        "submodule",
+        "bisect",
+        "blame",
+        "describe",
+        "grep",
+        "shortlog",
+        "reflog",
+        "rev-parse",
+        "rev-list",
+        "ls-files",
+        "ls-tree",
+        "ls-remote",
+        "cat-file",
+        "merge-base",
+        "name-rev",
+        "cherry",
+        "range-diff",
+        "format-patch",
+        "send-email",
+        "request-pull",
+        "bundle",
+        "archive",
+        "gc",
+        "fsck",
+        "prune",
+        "maintenance",
+        "sparse-checkout",
+        "check-ignore",
+        "check-attr",
+        "count-objects",
+        "difftool",
+        "mergetool",
+        "verify-commit",
+        "verify-tag",
+        "whatchanged",
+        "annotate",
+        "help",
+        "version",
+        "hash-object",
+        "for-each-ref",
+        "update-index",
+        "diff-tree",
+        "gui",
+    }
+)
 KNOWN_SUBCOMMANDS = MUTATION_SUBS | NEUTRAL_SUBS
 ALIAS_PREFIX = "alias."
 ALIAS_CONFIG_KEY = "alias.%s"
 SHELL_ALIAS_MARK = "!"
 MAX_ALIAS_DEPTH = 3
 
-FORBIDDEN_TRAILERS = ("Signed-off-by", "Co-Authored-By", "Generated with", "Claude-Session")
+FORBIDDEN_TRAILERS = (
+    "Signed-off-by",
+    "Co-Authored-By",
+    "Generated with",
+    "Claude-Session",
+)
 MAX_MESSAGE_WORDS = 7
 SENTENCE_BREAK_RE = re.compile(r"[.!?]\s+\S")
 NON_IMPERATIVE_SUFFIXES = ("ed", "ing")
 MIN_SUFFIX_STEM = 2
 THIRD_PERSON_SUFFIXES = ("es", "s")
-COMMON_VERBS = frozenset({
-    "add", "allow", "apply", "avoid", "bump", "call", "change", "check", "clean", "convert", "create",
-    "define", "delete", "disable", "drop", "enable", "ensure", "expose", "extract", "fetch", "fix", "handle",
-    "hide", "implement", "improve", "include", "introduce", "keep", "limit", "load", "log", "make", "map",
-    "merge", "move", "parse", "pass", "prevent", "read", "refactor", "reject", "remove", "rename", "replace",
-    "resolve", "restore", "return", "reuse", "revert", "run", "save", "send", "set", "share", "show", "simplify",
-    "skip", "sort", "split", "start", "stop", "store", "support", "switch", "take", "test", "track", "update",
-    "use", "validate", "write",
-})
+COMMON_VERBS = frozenset(
+    {
+        "add",
+        "allow",
+        "apply",
+        "avoid",
+        "bump",
+        "call",
+        "change",
+        "check",
+        "clean",
+        "convert",
+        "create",
+        "define",
+        "delete",
+        "disable",
+        "drop",
+        "enable",
+        "ensure",
+        "expose",
+        "extract",
+        "fetch",
+        "fix",
+        "handle",
+        "hide",
+        "implement",
+        "improve",
+        "include",
+        "introduce",
+        "keep",
+        "limit",
+        "load",
+        "log",
+        "make",
+        "map",
+        "merge",
+        "move",
+        "parse",
+        "pass",
+        "prevent",
+        "read",
+        "refactor",
+        "reject",
+        "remove",
+        "rename",
+        "replace",
+        "resolve",
+        "restore",
+        "return",
+        "reuse",
+        "revert",
+        "run",
+        "save",
+        "send",
+        "set",
+        "share",
+        "show",
+        "simplify",
+        "skip",
+        "sort",
+        "split",
+        "start",
+        "stop",
+        "store",
+        "support",
+        "switch",
+        "take",
+        "test",
+        "track",
+        "update",
+        "use",
+        "validate",
+        "write",
+    }
+)
 TRAILER_EVENTS = ("--trailer",)
 COMMIT_DRY_RUN_EVENTS = {"--short", "--porcelain", "--long", "--null", "-z"}
 EMOJI_RE = re.compile("[\u2600-\u27bf\U0001f300-\U0001faff]")
@@ -155,11 +348,52 @@ NO_SIGNOFF_EVENTS = {"--no-signoff"}
 MESSAGE_EVENTS = {"-m", "--message"}
 REUSE_EVENTS = {"-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message"}
 NO_MESSAGE_CHECK_EVENTS = {"--fixup", "--squash"}
-TAG_LIST_EVENTS = {"-l", "--list", "--contains", "--no-contains", "--points-at", "--merged", "--no-merged",
-                   "--sort", "--format", "--column", "--no-column", "-n", "-v", "--verify"}
-TAG_WRITE_EVENTS = {"-d", "--delete", "-a", "--annotate", "-s", "--sign", "-f", "--force", "-m", "--message",
-                    "-F", "--file", "-e", "--edit", "--create-reflog"}
-BRANCH_WRITE_EVENTS = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force"}
+TAG_LIST_EVENTS = {
+    "-l",
+    "--list",
+    "--contains",
+    "--no-contains",
+    "--points-at",
+    "--merged",
+    "--no-merged",
+    "--sort",
+    "--format",
+    "--column",
+    "--no-column",
+    "-n",
+    "-v",
+    "--verify",
+}
+TAG_WRITE_EVENTS = {
+    "-d",
+    "--delete",
+    "-a",
+    "--annotate",
+    "-s",
+    "--sign",
+    "-f",
+    "--force",
+    "-m",
+    "--message",
+    "-F",
+    "--file",
+    "-e",
+    "--edit",
+    "--create-reflog",
+}
+BRANCH_WRITE_EVENTS = {
+    "-d",
+    "-D",
+    "--delete",
+    "-m",
+    "-M",
+    "--move",
+    "-c",
+    "-C",
+    "--copy",
+    "-f",
+    "--force",
+}
 NOTES_WRITE_SUBS = {"add", "append", "remove"}
 
 HINT = " If this really has to land there, say so and let the user decide how (their own commit, a PR, a cherry-pick)."
@@ -217,13 +451,17 @@ class RepoState(NamedTuple):
 
 
 def deny(reason):
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"git-policy: {reason}",
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": f"git-policy: {reason}",
+                }
+            }
+        )
+    )
     sys.exit(0)
 
 
@@ -248,7 +486,7 @@ class Scanner(shell_lexer.Scanner):
         j = self.i + 1
         while j < self.n and t[j] != "`":
             j += 2 if t[j] == "\\" else 1
-        self.emit(t[self.i + 1:j].replace("\\`", "`"), SUBST_FORMAT)
+        self.emit(t[self.i + 1 : j].replace("\\`", "`"), SUBST_FORMAT)
         self.i = min(j + 1, self.n)
 
     def paren_subst(self, start):
@@ -292,14 +530,16 @@ class Scanner(shell_lexer.Scanner):
             while self.i < self.n:
                 j = t.find("\n", self.i)
                 j = self.n if j < 0 else j
-                line = t[self.i:j]
+                line = t[self.i : j]
                 self.i = min(j + 1, self.n)
                 if (line.lstrip("\t") if strip_tabs else line) == delimiter:
                     break
                 body.append(line)
             if not literal and body:
-                marks = [self.mark_for(found, REDIRECT_FORMAT)
-                         for found in shell_lexer.substitutions_in("\n".join(body))]
+                marks = [
+                    self.mark_for(found, REDIRECT_FORMAT)
+                    for found in shell_lexer.substitutions_in("\n".join(body))
+                ]
                 if marks:
                     self.out[slot] = " " + " ".join(marks) + " "
         self.heredocs = []
@@ -308,7 +548,9 @@ class Scanner(shell_lexer.Scanner):
 def resolve(directory, value):
     if not value:
         return directory
-    return os.path.normpath(value if os.path.isabs(value) else os.path.join(directory, value))
+    return os.path.normpath(
+        value if os.path.isabs(value) else os.path.join(directory, value)
+    )
 
 
 def cd_target(args, cwd):
@@ -334,7 +576,11 @@ class Substitutions:
     def take(self, token):
         for found in PLACEHOLDER_RE.finditer(token):
             index = int(found.group(1))
-            if found.group(0) not in self.marks or index in self.consumed or index >= len(self.bodies):
+            if (
+                found.group(0) not in self.marks
+                or index in self.consumed
+                or index >= len(self.bodies)
+            ):
                 continue
             self.consumed.add(index)
             if self.bodies[index]:
@@ -344,7 +590,11 @@ class Substitutions:
         return token in self.marks and bool(REDIRECT_TOKEN_RE.match(token))
 
     def unconsumed(self):
-        return [body for index, body in enumerate(self.bodies) if index not in self.consumed and body]
+        return [
+            body
+            for index, body in enumerate(self.bodies)
+            if index not in self.consumed and body
+        ]
 
 
 class DirState:
@@ -424,23 +674,28 @@ def walk(tokens, state, depth, substitutions):
 def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
     inline = inline or {}
     i = 0
-    while i < len(tokens) and (tokens[i] in KEYWORDS or ENV_ASSIGNMENT.match(tokens[i])):
+    while i < len(tokens) and (
+        tokens[i] in KEYWORDS or ENV_ASSIGNMENT.match(tokens[i])
+    ):
         i += 1
     if i >= len(tokens):
         return [], cwd
     prog = shell_lexer.basename(tokens[i])
     if prog == "cd":
-        return [], cd_target(tokens[i + 1:], cwd)
+        return [], cd_target(tokens[i + 1 :], cwd)
     if prog in WRAPPERS:
         for k in range(i + 1, len(tokens)):
-            if shell_lexer.basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
+            if shell_lexer.basename(tokens[k]) in SHELLS | {
+                "git",
+                "eval",
+            } and not tokens[k].startswith("-"):
                 found, _ = analyze(tokens[k:], cwd, depth, inline, alias_depth)
                 return found, cwd
         return [], cwd
     if prog in SHELLS:
         return shell_calls(tokens, i, cwd, depth), cwd
     if prog == "eval":
-        return scan(" ".join(tokens[i + 1:]), cwd, depth + 1), cwd
+        return scan(" ".join(tokens[i + 1 :]), cwd, depth + 1), cwd
     if prog != "git":
         return [], cwd
     directory, git_dir, work_tree = cwd, "", ""
@@ -462,13 +717,11 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
         elif name == "--git-dir" and value:
             git_dir = value
         elif name == "-c" and value and value.startswith(ALIAS_PREFIX):
-            alias_name, _, expansion = value[len(ALIAS_PREFIX):].partition("=")
+            alias_name, _, expansion = value[len(ALIAS_PREFIX) :].partition("=")
             if alias_name and expansion:
                 aliases[alias_name] = expansion
         elif name in (INLINE_CONFIG_OPT, CONFIG_ENV_OPT) and value:
-            settings.extend(
-                inline_settings(value, from_env=name == CONFIG_ENV_OPT)
-            )
+            settings.extend(inline_settings(value, from_env=name == CONFIG_ENV_OPT))
         j += step
     if j >= len(tokens):
         return [], cwd
@@ -481,10 +734,10 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
                 return [], cwd
             words = shell_lexer.tokenize(expansion)
             if words and alias_depth < MAX_ALIAS_DEPTH:
-                expanded = [tokens[i], *tokens[i + 1:j], *words, *tokens[j + 1:]]
+                expanded = [tokens[i], *tokens[i + 1 : j], *words, *tokens[j + 1 :]]
                 found, _ = analyze(expanded, cwd, depth, aliases, alias_depth + 1)
                 return found, cwd
-    return [GitCall(sub, tuple(tokens[j + 1:]), opts)], cwd
+    return [GitCall(sub, tuple(tokens[j + 1 :]), opts)], cwd
 
 
 _ALIAS_CACHE = {}
@@ -533,7 +786,7 @@ def parse(sub, args):
             pending = None
             continue
         if arg == "--":
-            positional.extend(args[idx + 1:])
+            positional.extend(args[idx + 1 :])
             break
         if arg.startswith("--") and len(arg) > 2:
             name, eq, val = arg.partition("=")
@@ -548,7 +801,7 @@ def parse(sub, args):
                 opt = "-" + ch
                 events.append(opt)
                 if ch in short_value:
-                    rest = cluster[pos + 1:]
+                    rest = cluster[pos + 1 :]
                     if rest:
                         values.append((opt, rest))
                     else:
@@ -597,7 +850,11 @@ def mutates(sub, parsed):
             return "creates or deletes a tag in the repo of"
         return None
     if sub == "branch":
-        return "deletes, renames or resets a branch in the repo of" if parsed.has(*BRANCH_WRITE_EVENTS) else None
+        return (
+            "deletes, renames or resets a branch in the repo of"
+            if parsed.has(*BRANCH_WRITE_EVENTS)
+            else None
+        )
     if sub == "update-ref":
         return "moves a ref in the repo of"
     if sub == "symbolic-ref":
@@ -630,7 +887,9 @@ def git_output(opts: GitOpts, *args: str) -> str | None:
     if opts.work_tree:
         command.append(f"--work-tree={opts.work_tree}")
     try:
-        done = subprocess.run((*command, *args), capture_output=True, text=True, timeout=GIT_TIMEOUT_S)
+        done = subprocess.run(
+            (*command, *args), capture_output=True, text=True, timeout=GIT_TIMEOUT_S
+        )
     except Exception:
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -645,7 +904,7 @@ def rebase_head_name(git_dir):
         except OSError:
             continue
         if name:
-            return name[len(REFS_HEADS):] if name.startswith(REFS_HEADS) else name
+            return name[len(REFS_HEADS) :] if name.startswith(REFS_HEADS) else name
     return None
 
 
@@ -709,9 +968,7 @@ def concludes_develop_merge(call: GitCall, state: RepoState) -> bool:
     )
 
 
-def merges_only_develop(
-    call: GitCall, parsed: Parsed, state: RepoState
-) -> bool:
+def merges_only_develop(call: GitCall, parsed: Parsed, state: RepoState) -> bool:
     """Tell whether the merge command only touches develop."""
     if parsed.has("--continue"):
         return concludes_develop_merge(call, state)
@@ -724,9 +981,7 @@ def merges_only_develop(
 
 def is_dangerous_option(event: str) -> bool:
     """Tell whether a push option is, or abbreviates, a dangerous option."""
-    return is_option_of(
-        event, DANGEROUS_PUSH_LONG_OPTS, DANGEROUS_PUSH_SHORT_OPTS
-    )
+    return is_option_of(event, DANGEROUS_PUSH_LONG_OPTS, DANGEROUS_PUSH_SHORT_OPTS)
 
 
 def is_option_of(
@@ -759,9 +1014,7 @@ def push_config(opts: GitOpts) -> PushConfig:
     """Return the inline and repository push settings and push.default."""
     settings = list(opts.remote_settings)
     push_default = None
-    configured = git_output(
-        opts, "config", "--get-regexp", PUSH_CONFIG_PATTERN
-    )
+    configured = git_output(opts, "config", "--get-regexp", PUSH_CONFIG_PATTERN)
     for line in (configured or "").splitlines():
         key, _, value = line.partition(" ")
         if key.lower() == PUSH_DEFAULT_KEY:
@@ -784,10 +1037,7 @@ def push_is_dangerous(parsed: Parsed, settings: list[RemoteSetting]) -> bool:
     """Tell whether a push may force, delete or prune refs."""
     return (
         any(is_dangerous_option(event) for event in parsed.events)
-        or any(
-            arg.startswith(DANGEROUS_REFSPEC_PREFIXES)
-            for arg in parsed.positional
-        )
+        or any(arg.startswith(DANGEROUS_REFSPEC_PREFIXES) for arg in parsed.positional)
         or any(setting_forces(setting) for setting in settings)
     )
 
@@ -798,13 +1048,9 @@ def push_is_broad(
     """Tell whether a push may update branches it does not name."""
     explicit = len(parsed.positional) >= MIN_EXPLICIT_REFSPEC_ARGS
     return (
-        any(
-            is_option_of(event, BROAD_PUSH_LONG_OPTS)
-            for event in parsed.events
-        )
+        any(is_option_of(event, BROAD_PUSH_LONG_OPTS) for event in parsed.events)
         or any(
-            arg in BROAD_REFSPECS or REFSPEC_GLOB in arg
-            for arg in parsed.positional
+            arg in BROAD_REFSPECS or REFSPEC_GLOB in arg for arg in parsed.positional
         )
         or any(
             setting.variable == PUSH_VARIABLE or setting_forces(setting)
@@ -905,9 +1151,7 @@ def branch_verdict(call: GitCall, action: str, parsed: Parsed) -> str | None:
     if state is None:
         return None
     if call.sub == "push":
-        reason = push_verdict(
-            call, action, parsed, state.rebase_head or state.branch
-        )
+        reason = push_verdict(call, action, parsed, state.rebase_head or state.branch)
         if reason:
             return reason
     if state.rebase_head:
@@ -954,11 +1198,17 @@ def suggest_commit(sub, args, message):
             continue
         if arg in SIGNOFF_EVENTS or arg in NO_SIGNOFF_EVENTS or arg in REUSE_EVENTS:
             continue
-        if arg.startswith(("--message=", "--trailer=")) or arg.startswith("-m") and len(arg) > 2:
+        if (
+            arg.startswith(("--message=", "--trailer="))
+            or arg.startswith("-m")
+            and len(arg) > 2
+        ):
             continue
         keep.append(arg)
     body = ["git", sub, *keep]
-    words = (clean_message(message) if message is not None else "").split()[:MAX_MESSAGE_WORDS]
+    words = (clean_message(message) if message is not None else "").split()[
+        :MAX_MESSAGE_WORDS
+    ]
     body += ["-m", " ".join(words) or "Fix the thing"]
     return shlex.join(body)
 
@@ -968,10 +1218,15 @@ def first_word_is_not_imperative(text):
     if not words:
         return False
     word = words[0].strip(".,:;!?").lower()
-    if any(word.endswith(suffix) and len(word) - len(suffix) > MIN_SUFFIX_STEM
-           for suffix in NON_IMPERATIVE_SUFFIXES):
+    if any(
+        word.endswith(suffix) and len(word) - len(suffix) > MIN_SUFFIX_STEM
+        for suffix in NON_IMPERATIVE_SUFFIXES
+    ):
         return True
-    return any(word.endswith(suffix) and word[:-len(suffix)] in COMMON_VERBS for suffix in THIRD_PERSON_SUFFIXES)
+    return any(
+        word.endswith(suffix) and word[: -len(suffix)] in COMMON_VERBS
+        for suffix in THIRD_PERSON_SUFFIXES
+    )
 
 
 def message_verdict(text, fix):
@@ -985,11 +1240,15 @@ def message_verdict(text, fix):
     if SENTENCE_BREAK_RE.search(text.strip()):
         return f"the commit message is ONE sentence. Use: {fix}"
     if len(text.split()) > MAX_MESSAGE_WORDS:
-        return (f"the commit message has {len(text.split())} words; the limit is {MAX_MESSAGE_WORDS}, "
-                f"and fewer is better. Use: {fix}")
+        return (
+            f"the commit message has {len(text.split())} words; the limit is {MAX_MESSAGE_WORDS}, "
+            f"and fewer is better. Use: {fix}"
+        )
     if first_word_is_not_imperative(text):
-        return (f"the commit message starts in the imperative mood (\"Add\", \"Fix\", \"Remove\"), "
-                f"not \"{text.split()[0]}\". Use: {fix}")
+        return (
+            f'the commit message starts in the imperative mood ("Add", "Fix", "Remove"), '
+            f'not "{text.split()[0]}". Use: {fix}'
+        )
     return None
 
 
@@ -1009,19 +1268,26 @@ def commit_verdict(call, parsed):
     if parsed.has("--amend") and parsed.has("--no-edit"):
         return None
     if parsed.has(*REUSE_EVENTS):
-        return f"give the commit message with one `-m`, so it can be checked. Use: {fix}"
+        return (
+            f"give the commit message with one `-m`, so it can be checked. Use: {fix}"
+        )
     if not message_count:
         return None
     if message_count > 1:
-        return (f"the commit message is ONE sentence with no body: {message_count} `-m` options were given. "
-                f"Use: {fix}")
+        return (
+            f"the commit message is ONE sentence with no body: {message_count} `-m` options were given. "
+            f"Use: {fix}"
+        )
     return message_verdict(messages[0], fix)
 
 
 def main():
     try:
         payload = json.load(sys.stdin)
-        if not isinstance(payload, dict) or payload.get("tool_name") not in (None, "Bash"):
+        if not isinstance(payload, dict) or payload.get("tool_name") not in (
+            None,
+            "Bash",
+        ):
             return
         tool_input = payload.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None

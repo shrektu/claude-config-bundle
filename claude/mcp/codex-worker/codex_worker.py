@@ -129,10 +129,14 @@ def run_git(
     except FileNotFoundError as error:
         raise DiffUnavailable("git executable not found") from error
     except subprocess.TimeoutExpired as error:
-        raise DiffUnavailable(f"git timed out after {GIT_TIMEOUT_SECONDS} seconds") from error
+        raise DiffUnavailable(
+            f"git timed out after {GIT_TIMEOUT_SECONDS} seconds"
+        ) from error
 
     if result.returncode not in accepted_exit_codes:
-        raise DiffUnavailable((result.stderr or "").strip() or f"git exited with code {result.returncode}")
+        raise DiffUnavailable(
+            (result.stderr or "").strip() or f"git exited with code {result.returncode}"
+        )
     return result.stdout
 
 
@@ -142,8 +146,11 @@ def list_untracked_files(root: str) -> list[str]:
 
 
 def diff_untracked_file(root: str, name: str) -> str:
-    return run_git(root, ["diff", "--no-color", "--no-index", "--", DEV_NULL, name],
-                   accepted_exit_codes=(0, NO_INDEX_DIFFERENCES_EXIT))
+    return run_git(
+        root,
+        ["diff", "--no-color", "--no-index", "--", DEV_NULL, name],
+        accepted_exit_codes=(0, NO_INDEX_DIFFERENCES_EXIT),
+    )
 
 
 def build_diff(root: str, base: str) -> str:
@@ -164,17 +171,26 @@ def resolve_change_description(
     try:
         diff = build_diff(root, diff_base)
     except DiffUnavailable as error:
-        raise DiffUnavailable(f"ERROR: cannot compute the diff against {diff_base!r}: {error}") from error
+        raise DiffUnavailable(
+            f"ERROR: cannot compute the diff against {diff_base!r}: {error}"
+        ) from error
 
     if not diff.strip():
-        raise DiffUnavailable(f"ERROR: the diff against {diff_base!r} is empty — nothing to review.")
+        raise DiffUnavailable(
+            f"ERROR: the diff against {diff_base!r} is empty — nothing to review."
+        )
     if what_changed:
         return f"{what_changed}\n\n{diff}"
     return diff
 
 
-def build_plan_prompt(root: str, what_changed: str, review_focus: str, acceptance_criteria: str,
-                      extra_context: str) -> str:
+def build_plan_prompt(
+    root: str,
+    what_changed: str,
+    review_focus: str,
+    acceptance_criteria: str,
+    extra_context: str,
+) -> str:
     return f"""
 You are Codex acting as an INDEPENDENT ADVERSARIAL REVIEWER.
 
@@ -212,8 +228,13 @@ Extra context:
 """.strip()
 
 
-def build_code_prompt(root: str, what_changed: str, review_focus: str, acceptance_criteria: str,
-                      extra_context: str) -> str:
+def build_code_prompt(
+    root: str,
+    what_changed: str,
+    review_focus: str,
+    acceptance_criteria: str,
+    extra_context: str,
+) -> str:
     return f"""
 Read-only code review. Report BUGS only.
 Bug: wrong behaviour, crash, data loss or corruption, security hole, broken contract with a caller, or a bug fix without a test that fails without it.
@@ -348,9 +369,7 @@ def run_codex(job: CodexJob) -> CodexRun:
     except FileNotFoundError as error:
         raise CodexUnavailableError(CODEX_NOT_FOUND_ERROR) from error
     except subprocess.TimeoutExpired as error:
-        message = (
-            f"ERROR: Codex {job.task} timed out after {job.timeout} seconds."
-        )
+        message = f"ERROR: Codex {job.task} timed out after {job.timeout} seconds."
         raise CodexUnavailableError(message) from error
     finally:
         with contextlib.suppress(OSError):
@@ -479,8 +498,7 @@ def codex_debug_consult(  # noqa: PLR0913, PLR0917
 
     if codex_run.returncode != 0:
         error_message = (
-            "ERROR: Codex debug consult exited with code "
-            f"{codex_run.returncode}."
+            f"ERROR: Codex debug consult exited with code {codex_run.returncode}."
         )
         return f"""{error_message}
 

@@ -183,9 +183,7 @@ def is_main_session(payload: dict[str, object], transcript: str) -> bool:
     return not is_subagent_transcript(transcript)
 
 
-def due_warning(
-    state_file: Path, size: int, limits: Limits, event: str
-) -> str | None:
+def due_warning(state_file: Path, size: int, limits: Limits, event: str) -> str | None:
     """Return the warning JSON when this size is due, updating state."""
     if size < limits.threshold:
         save_last_warned(state_file, None)

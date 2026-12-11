@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """PreToolUse(Bash) hook: denies git commands that discard or overwrite work."""
+
 import json
 import re
 import sys
@@ -7,14 +8,59 @@ import sys
 import shell_lexer
 
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
-KEYWORDS = {"if", "then", "elif", "else", "fi", "while", "until", "do", "done", "case", "esac", "!", "function"}
+KEYWORDS = {
+    "if",
+    "then",
+    "elif",
+    "else",
+    "fi",
+    "while",
+    "until",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "!",
+    "function",
+}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = {"env", "command", "builtin", "exec", "sudo", "doas", "nice", "ionice", "time", "nohup",
-            "xargs", "timeout", "stdbuf", "chronic", "unbuffer", "watch"}
+WRAPPERS = {
+    "env",
+    "command",
+    "builtin",
+    "exec",
+    "sudo",
+    "doas",
+    "nice",
+    "ionice",
+    "time",
+    "nohup",
+    "xargs",
+    "timeout",
+    "stdbuf",
+    "chronic",
+    "unbuffer",
+    "watch",
+}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 SHELL_OPTS_WITH_ARG = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
-GIT_GLOBAL_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
-VALUE_SHORT_OPTS = {"checkout": "bB", "switch": "cC", "restore": "s", "clean": "e", "push": "o", "stash": "m"}
+GIT_GLOBAL_OPTS_WITH_ARG = {
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+    "--config-env",
+}
+VALUE_SHORT_OPTS = {
+    "checkout": "bB",
+    "switch": "cC",
+    "restore": "s",
+    "clean": "e",
+    "push": "o",
+    "stash": "m",
+}
 STASH_READ_ONLY = {"list", "show", "create"}
 PLACEHOLDER = "__subst__"
 MAX_DEPTH = 12
@@ -22,13 +68,17 @@ HINT = " If a revert or cleanup is really needed, STOP and report it to the orch
 
 
 def deny(reason):
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"git-guard: {reason}{HINT}",
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": f"git-guard: {reason}{HINT}",
+                }
+            }
+        )
+    )
     sys.exit(0)
 
 
@@ -41,7 +91,7 @@ class Scanner(shell_lexer.Scanner):
         j = self.i + 1
         while j < self.n and t[j] != "`":
             j += 2 if t[j] == "\\" else 1
-        self.inner.append(t[self.i + 1:j].replace("\\`", "`"))
+        self.inner.append(t[self.i + 1 : j].replace("\\`", "`"))
         self.out.append(PLACEHOLDER)
         self.i = min(j + 1, self.n)
 
@@ -84,7 +134,7 @@ class Scanner(shell_lexer.Scanner):
             while self.i < self.n:
                 j = t.find("\n", self.i)
                 j = self.n if j < 0 else j
-                line = t[self.i:j]
+                line = t[self.i : j]
                 self.i = min(j + 1, self.n)
                 if (line.lstrip("\t") if strip_tabs else line) == delimiter:
                     break
@@ -120,14 +170,19 @@ def git_calls(command, depth=0):
 
 def analyze(tokens, depth):
     i = 0
-    while i < len(tokens) and (tokens[i] in KEYWORDS or ENV_ASSIGNMENT.match(tokens[i])):
+    while i < len(tokens) and (
+        tokens[i] in KEYWORDS or ENV_ASSIGNMENT.match(tokens[i])
+    ):
         i += 1
     if i >= len(tokens):
         return
     prog = shell_lexer.basename(tokens[i])
     if prog in WRAPPERS:
         for k in range(i + 1, len(tokens)):
-            if shell_lexer.basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
+            if shell_lexer.basename(tokens[k]) in SHELLS | {
+                "git",
+                "eval",
+            } and not tokens[k].startswith("-"):
                 yield from analyze(tokens[k:], depth)
                 return
         return
@@ -155,7 +210,7 @@ def analyze(tokens, depth):
             return
         return
     if prog == "eval":
-        yield from git_calls(" ".join(tokens[i + 1:]), depth + 1)
+        yield from git_calls(" ".join(tokens[i + 1 :]), depth + 1)
         return
     if prog != "git":
         return
@@ -163,7 +218,7 @@ def analyze(tokens, depth):
     while j < len(tokens) and tokens[j].startswith("-"):
         j += 2 if tokens[j] in GIT_GLOBAL_OPTS_WITH_ARG else 1
     if j < len(tokens):
-        yield tokens[j], tokens[j + 1:]
+        yield tokens[j], tokens[j + 1 :]
 
 
 def parse(sub, args):
@@ -174,7 +229,7 @@ def parse(sub, args):
             skip = False
             continue
         if arg == "--":
-            positional.extend(args[idx + 1:])
+            positional.extend(args[idx + 1 :])
             break
         if arg.startswith("--") and len(arg) > 2:
             events.append(arg.split("=", 1)[0])
@@ -201,7 +256,11 @@ def verdict(sub, args):
     if sub == "switch":
         if "-C" in events or "--force-create" in events:
             return "`git switch -C/--force-create` resets an existing branch; use `-c`."
-        if shell_lexer.toggled(events, {"-f", "--force", "--discard-changes"}, {"--no-force", "--no-discard-changes"}):
+        if shell_lexer.toggled(
+            events,
+            {"-f", "--force", "--discard-changes"},
+            {"--no-force", "--no-discard-changes"},
+        ):
             return "`git switch --force/--discard-changes` throws away local changes."
         return None
     if sub == "restore":
@@ -215,7 +274,11 @@ def verdict(sub, args):
             return None
         return "`git stash` removes uncommitted work from the tree."
     if sub == "reset":
-        modes = [ev for ev in events if ev in {"--hard", "--merge", "--keep", "--soft", "--mixed"}]
+        modes = [
+            ev
+            for ev in events
+            if ev in {"--hard", "--merge", "--keep", "--soft", "--mixed"}
+        ]
         if modes and modes[-1] in {"--hard", "--merge", "--keep"}:
             return "`git reset --hard/--merge/--keep` destroys uncommitted work."
         return None
@@ -233,7 +296,10 @@ def verdict(sub, args):
 def main():
     try:
         payload = json.load(sys.stdin)
-        if not isinstance(payload, dict) or payload.get("tool_name") not in (None, "Bash"):
+        if not isinstance(payload, dict) or payload.get("tool_name") not in (
+            None,
+            "Bash",
+        ):
             return
         tool_input = payload.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None

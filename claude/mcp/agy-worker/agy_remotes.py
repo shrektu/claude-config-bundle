@@ -45,9 +45,7 @@ def split_scp_url(text: str) -> tuple[str, str] | None:
 
 def valid_segment(segment: str) -> bool:
     """Tell whether a path segment is a plain owner or repo name."""
-    return segment not in DOT_SEGMENTS and bool(
-        SEGMENT_PATTERN.fullmatch(segment)
-    )
+    return segment not in DOT_SEGMENTS and bool(SEGMENT_PATTERN.fullmatch(segment))
 
 
 def normalise_remote(url: str) -> str | None:
@@ -83,18 +81,12 @@ def load_allowlist() -> list[str]:
             "refusing to send any repository"
         )
     stripped = (line.strip() for line in lines)
-    return [
-        line
-        for line in stripped
-        if line and not line.startswith(COMMENT_PREFIX)
-    ]
+    return [line for line in stripped if line and not line.startswith(COMMENT_PREFIX)]
 
 
 def is_allowed(normalised: str, patterns: Sequence[str]) -> bool:
     """Tell whether a normalised remote matches an allowlist pattern."""
-    return any(
-        fnmatch.fnmatchcase(normalised, pattern) for pattern in patterns
-    )
+    return any(fnmatch.fnmatchcase(normalised, pattern) for pattern in patterns)
 
 
 def remote_urls(root: Path) -> list[tuple[str, str]]:
@@ -102,9 +94,7 @@ def remote_urls(root: Path) -> list[tuple[str, str]]:
     found: dict[tuple[str, str], None] = {}
     for name in run_git(root, ["remote"]).split():
         for extra in ([], ["--push"]):
-            listing = run_git(
-                root, ["remote", "get-url", *extra, "--all", name]
-            )
+            listing = run_git(root, ["remote", "get-url", *extra, "--all", name])
             for url in listing.splitlines():
                 found[(name, url)] = None
     return list(found)
@@ -114,17 +104,13 @@ def require_allowlisted(root: Path) -> None:
     """Refuse a repository unless every remote is on the allowlist."""
     remotes = remote_urls(root)
     if not remotes:
-        fail(
-            "the repository has no remote, so it cannot be shown to be "
-            "allowlisted"
-        )
+        fail("the repository has no remote, so it cannot be shown to be allowlisted")
     patterns = load_allowlist()
     for name, url in remotes:
         normalised = normalise_remote(url)
         if normalised is None:
             fail(
-                f"remote '{name}' has a URL that cannot be parsed into "
-                "host/owner/repo"
+                f"remote '{name}' has a URL that cannot be parsed into host/owner/repo"
             )
         if not is_allowed(normalised, patterns):
             fail(f"remote '{name}' ({normalised}) is not allowlisted")

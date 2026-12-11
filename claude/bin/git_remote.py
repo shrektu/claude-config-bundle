@@ -38,11 +38,7 @@ def parse_remote_slug(url: str) -> str | None:
         path = text.split(SCP_SEPARATOR, 1)[1]
     else:
         return None
-    parts = [
-        part
-        for part in path.strip(PATH_SEPARATOR).split(PATH_SEPARATOR)
-        if part
-    ]
+    parts = [part for part in path.strip(PATH_SEPARATOR).split(PATH_SEPARATOR) if part]
     if len(parts) < OWNER_AND_SLUG:
         return None
     owner, slug = parts[-OWNER_AND_SLUG:]

@@ -1,6 +1,4 @@
 version: 1
-engines:
-  format: false
 quality:
   maxFileLoc: 1000
 rules:

@@ -161,9 +161,7 @@ def datasheet_report(
         by_id[verdict.id].append(verdict)
     buckets: dict[Bucket, list[str]] = {bucket: [] for bucket in Bucket}
     for number, claim in enumerate(claims, start=1):
-        bucket, line = place_claim(
-            number, claim, by_id.pop(number, []), window
-        )
+        bucket, line = place_claim(number, claim, by_id.pop(number, []), window)
         buckets[bucket].append(line)
     buckets[Bucket.MISSING_VERDICT] += [
         f"#{unknown} — not a claim id, ignored" for unknown in by_id
@@ -215,6 +213,4 @@ def translation_report(
         if key not in entries
     ]
     translations = {key: returned[key] for key in entries if key in returned}
-    return TranslationReport(
-        model=model, translations=translations, problems=problems
-    )
+    return TranslationReport(model=model, translations=translations, problems=problems)

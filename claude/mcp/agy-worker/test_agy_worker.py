@@ -152,9 +152,7 @@ def test_datasheet_check_formats_verdict_buckets_with_pages(
     make_pdf(pdf, 10)
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(DATASHEET_STRUCTURED))
 
-    result = agy_worker.agy_datasheet_check(
-        pdf_path=str(pdf), claims=DATASHEET_CLAIMS
-    )
+    result = agy_worker.agy_datasheet_check(pdf_path=str(pdf), claims=DATASHEET_CLAIMS)
 
     assert result == DATASHEET_SUCCESS_TEXT
 

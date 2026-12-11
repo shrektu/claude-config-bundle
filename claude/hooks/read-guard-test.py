@@ -1,17 +1,30 @@
 #!/usr/bin/env python3
 """Regression matrix for read-guard.py (the sibling file by default; pass another path as argv[1])."""
+
 import json, os, subprocess, sys, tempfile
 
-hook = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "read-guard.py")
+hook = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "read-guard.py")
+)
 
 
 def run(payload_dict):
-    p = subprocess.run(["python3", hook], input=json.dumps(payload_dict), capture_output=True, text=True, timeout=10)
+    p = subprocess.run(
+        ["python3", hook],
+        input=json.dumps(payload_dict),
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
 def run_raw(raw):
-    p = subprocess.run(["python3", hook], input=raw, capture_output=True, text=True, timeout=10)
+    p = subprocess.run(
+        ["python3", hook], input=raw, capture_output=True, text=True, timeout=10
+    )
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
@@ -49,7 +62,9 @@ def check_deny(name, payload_dict, must_contain):
         for needle in must_contain:
             if needle not in reason:
                 ok = False
-                print(f"DENY MISSING SUBSTR [{name}] needle={needle!r} reason={reason[:300]!r}")
+                print(
+                    f"DENY MISSING SUBSTR [{name}] needle={needle!r} reason={reason[:300]!r}"
+                )
     bad += not ok
 
 
@@ -76,7 +91,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
     filler_lines = []
     while sum(len(l) + 1 for l in filler_lines) < 40 * 1024:
-        filler_lines.append("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod")
+        filler_lines.append(
+            "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod"
+        )
     no_defs_content = "\n".join(filler_lines) + "\n"
     no_defs_path = os.path.join(tmp, "big_no_defs.txt")
     with open(no_defs_path, "w") as f:
@@ -91,15 +108,21 @@ with tempfile.TemporaryDirectory() as tmp:
     os.mkdir(dir_path)
 
     check_allow("small text file", payload(small_path))
-    check_deny("40KB python file with defs", payload(py_defs_path),
-               ["def ", f"{py_defs_line_count} lines"])
+    check_deny(
+        "40KB python file with defs",
+        payload(py_defs_path),
+        ["def ", f"{py_defs_line_count} lines"],
+    )
     check_allow("same file with limit=100", payload(py_defs_path, limit=100))
     check_allow("same file with offset=1", payload(py_defs_path, offset=1))
     check_allow(".png with NUL bytes", payload(png_path))
     check_allow("missing path", payload(missing_path))
     check_allow("directory", payload(dir_path))
-    check_deny("40KB file with no definitions (fallback)", payload(no_defs_path),
-               ["1: lorem ipsum"])
+    check_deny(
+        "40KB file with no definitions (fallback)",
+        payload(no_defs_path),
+        ["1: lorem ipsum"],
+    )
 
     md_lines = []
     section = 0
@@ -111,7 +134,11 @@ with tempfile.TemporaryDirectory() as tmp:
     md_path = os.path.join(tmp, "indented_headings.md")
     with open(md_path, "w") as f:
         f.write(md_content)
-    check_deny("40KB markdown with indented headings", payload(md_path), ["## Section 0", "## Section 1", "## Section 2"])
+    check_deny(
+        "40KB markdown with indented headings",
+        payload(md_path),
+        ["## Section 0", "## Section 1", "## Section 2"],
+    )
 
     big_path = os.path.join(tmp, "huge.txt")
     with open(big_path, "w") as f:
@@ -125,7 +152,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # garbage / silent cases
 garbage = [
-    "", "not json", '{"tool_input":{"file_path":"x"}}',
+    "",
+    "not json",
+    '{"tool_input":{"file_path":"x"}}',
     '{"tool_name":"Bash","tool_input":{"file_path":"x"}}',
     '{"tool_name":"Read","tool_input":{"file_path":123}}',
     '{"tool_name":"Read","tool_input":null}',

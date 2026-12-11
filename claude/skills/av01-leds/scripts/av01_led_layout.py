@@ -160,7 +160,9 @@ def _expand_lockers(raw: Any) -> tuple[int, ...]:
         return tuple(range(first, last + 1))
     if isinstance(raw, list) and all(isinstance(x, int) for x in raw):
         return tuple(raw)
-    raise LayoutError(f"lockers must be [first, last] or an explicit id list, got {raw!r}")
+    raise LayoutError(
+        f"lockers must be [first, last] or an explicit id list, got {raw!r}"
+    )
 
 
 def load_layout(path: Path) -> Layout:
@@ -188,7 +190,11 @@ def _parse_strip(spec: dict[str, Any]) -> Strip:
         )
         for leg in spec["legs"]
     )
-    return Strip(string=spec["string"], segment=int(spec.get("segment", DEFAULT_SEGMENT)), legs=legs)
+    return Strip(
+        string=spec["string"],
+        segment=int(spec.get("segment", DEFAULT_SEGMENT)),
+        legs=legs,
+    )
 
 
 def _validate(layout: Layout) -> None:
@@ -196,7 +202,9 @@ def _validate(layout: Layout) -> None:
     for column in layout.columns.values():
         for locker in column.lockers:
             if locker in seen:
-                raise LayoutError(f"locker {locker} listed in columns {seen[locker]} and {column.number}")
+                raise LayoutError(
+                    f"locker {locker} listed in columns {seen[locker]} and {column.number}"
+                )
             seen[locker] = column.number
     lit: set[int] = set()
     for strip in layout.strips:
@@ -208,7 +216,9 @@ def _validate(layout: Layout) -> None:
                 )
             span = set(range(leg.first, leg.last + 1))
             if used & span:
-                raise LayoutError(f"strip {strip.string}: legs overlap at {sorted(used & span)[:5]}")
+                raise LayoutError(
+                    f"strip {strip.string}: legs overlap at {sorted(used & span)[:5]}"
+                )
             used |= span
             for number in leg.columns:
                 if number not in layout.columns:
@@ -219,10 +229,18 @@ def _validate(layout: Layout) -> None:
         raise LayoutError(f"columns {dark} are not lit by any leg")
 
 
-def split_column(column: Column, leg_length: int, top_bend_trim: int) -> list[LockerSpan]:
+def split_column(
+    column: Column, leg_length: int, top_bend_trim: int
+) -> list[LockerSpan]:
     total = sum(column.heights)
-    bounds = [round(sum(column.heights[:i]) * leg_length / total) for i in range(len(column.lockers) + 1)]
-    spans = [LockerSpan(bounds[i], bounds[i + 1] - bounds[i]) for i in range(len(column.lockers))]
+    bounds = [
+        round(sum(column.heights[:i]) * leg_length / total)
+        for i in range(len(column.lockers) + 1)
+    ]
+    spans = [
+        LockerSpan(bounds[i], bounds[i + 1] - bounds[i])
+        for i in range(len(column.lockers))
+    ]
     if top_bend_trim:
         spans[0].count -= top_bend_trim
         for span in spans[1:]:
@@ -242,9 +260,14 @@ def assign(layout: Layout) -> Assignment:
         for leg in strip.legs:
             for number in leg.columns:
                 column = layout.columns[number]
-                for locker, span in zip(column.lockers, split_column(column, leg.length, layout.top_bend_trim)):
+                for locker, span in zip(
+                    column.lockers,
+                    split_column(column, leg.length, layout.top_bend_trim),
+                ):
                     top_index = leg.index_from_top(span.offset_from_top)
-                    bottom_index = leg.index_from_top(span.offset_from_top + span.count - 1)
+                    bottom_index = leg.index_from_top(
+                        span.offset_from_top + span.count - 1
+                    )
                     start = min(top_index, bottom_index)
                     result.by_locker.setdefault(locker, []).append(
                         SegmentRange(strip.string, strip.segment, start, span.count)
@@ -263,7 +286,9 @@ def render_table(layout: Layout, assignment: Assignment) -> str:
     for locker in sorted(assignment.by_locker):
         ranges = assignment.by_locker[locker]
         parts = ", ".join(f"{r.string}[{r.start}..{r.end}]" for r in ranges)
-        lines.append(f"{locker:>4} {column_of(layout, locker):>3} {ranges[0].string:<12} {parts}")
+        lines.append(
+            f"{locker:>4} {column_of(layout, locker):>3} {ranges[0].string:<12} {parts}"
+        )
     lines.append("")
     lines.append(render_unused(layout, assignment))
     return "\n".join(lines)
@@ -296,7 +321,9 @@ def led_fragment(layout: Layout, assignment: Assignment) -> dict[str, Any]:
     }
 
 
-def merge_into_config(config: dict[str, Any], fragment: dict[str, Any], layout: Layout) -> dict[str, Any]:
+def merge_into_config(
+    config: dict[str, Any], fragment: dict[str, Any], layout: Layout
+) -> dict[str, Any]:
     merged = deepcopy(config)
     slots = merged.setdefault(SLOT_CONFIGURATION_KEY, {})
     missing = [slot for slot in fragment if slot not in slots]
@@ -331,12 +358,24 @@ def _check_strip_lengths(config: dict[str, Any], layout: Layout) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("layout", type=Path)
-    parser.add_argument("--config", type=Path, help="existing vmc.config JSON to enrich with led.ctrl")
-    parser.add_argument("-o", "--output", type=Path, help="where to write the result (default: stdout)")
-    parser.add_argument("--table", action="store_true", help="print the locker → segments table and stop")
-    parser.add_argument("--fragment", action="store_true", help="print only {slot: {led: ...}} entries")
+    parser.add_argument(
+        "--config", type=Path, help="existing vmc.config JSON to enrich with led.ctrl"
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path, help="where to write the result (default: stdout)"
+    )
+    parser.add_argument(
+        "--table",
+        action="store_true",
+        help="print the locker → segments table and stop",
+    )
+    parser.add_argument(
+        "--fragment", action="store_true", help="print only {slot: {led: ...}} entries"
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -347,13 +386,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         fragment = led_fragment(layout, assignment)
         if args.config:
-            result = merge_into_config(json.loads(args.config.read_text()), fragment, layout)
+            result = merge_into_config(
+                json.loads(args.config.read_text()), fragment, layout
+            )
         elif args.fragment or not args.config:
             result = fragment
         text = json.dumps(result, indent=2)
         if args.output:
             args.output.write_text(text + "\n")
-            print(f"wrote {args.output} ({len(fragment)} slots with LED segments)", file=sys.stderr)
+            print(
+                f"wrote {args.output} ({len(fragment)} slots with LED segments)",
+                file=sys.stderr,
+            )
         else:
             print(text)
         return 0

@@ -73,9 +73,7 @@ def test_translation_report_flags_missing_extra_and_placeholder_unit() -> None:
         "bye": "Goodbye",
         "ok": "OK",
     }
-    output = records(
-        ("farewell", "Pa"), ("ok", "Dobrze"), ("greeting", "Cześć")
-    )
+    output = records(("farewell", "Pa"), ("ok", "Dobrze"), ("greeting", "Cześć"))
 
     report = agy_reports.translation_report("m", entries, output)
 
@@ -99,17 +97,13 @@ def test_duplicate_key_first_text_delivered_unit() -> None:
     report = agy_reports.translation_report("m", {"bye": "Goodbye"}, output)
 
     assert report.translations == {"bye": "Pa"}
-    assert report.problems == [
-        Problem(key="bye", problem="returned more than once")
-    ]
+    assert report.problems == [Problem(key="bye", problem="returned more than once")]
 
 
 def test_duplicate_key_reports_duplicate_before_placeholder_unit() -> None:
     output = records(("greeting", "Cześć"), ("greeting", "Cześć {{name}}"))
 
-    report = agy_reports.translation_report(
-        "m", {"greeting": "Hello {{name}}"}, output
-    )
+    report = agy_reports.translation_report("m", {"greeting": "Hello {{name}}"}, output)
 
     assert report.problems == [
         Problem(key="greeting", problem="returned more than once"),
@@ -126,9 +120,7 @@ def test_duplicated_extra_key_reported_once_unit() -> None:
     report = agy_reports.translation_report("m", {"a": "a"}, output)
 
     assert report.translations == {"a": "A"}
-    assert report.problems == [
-        Problem(key="extra", problem="not in the input")
-    ]
+    assert report.problems == [Problem(key="extra", problem="not in the input")]
 
 
 def test_missing_key_has_no_placeholder_problem_unit() -> None:
@@ -140,9 +132,7 @@ def test_missing_key_has_no_placeholder_problem_unit() -> None:
 
 
 def test_empty_translations_list_marks_every_key_missing_unit() -> None:
-    report = agy_reports.translation_report(
-        "m", {"b": "B", "a": "A"}, records()
-    )
+    report = agy_reports.translation_report("m", {"b": "B", "a": "A"}, records())
 
     assert report.translations == {}
     assert report.problems == [
@@ -154,9 +144,7 @@ def test_empty_translations_list_marks_every_key_missing_unit() -> None:
 def test_key_colons_and_whitespace_are_kept_unit() -> None:
     output = records((" General:save ", "Zapisz"))
 
-    report = agy_reports.translation_report(
-        "m", {" General:save ": "Save"}, output
-    )
+    report = agy_reports.translation_report("m", {" General:save ": "Save"}, output)
 
     assert report.translations == {" General:save ": "Zapisz"}
     assert report.problems == []
@@ -167,9 +155,7 @@ def test_namespaced_key_round_trips_unit() -> None:
         {"translations": [{"key": "General:save", "text": "Zapisz"}]}
     )
 
-    report = agy_reports.translation_report(
-        "m", {"General:save": "Save"}, output
-    )
+    report = agy_reports.translation_report("m", {"General:save": "Save"}, output)
 
     assert report.translations == {"General:save": "Zapisz"}
     assert report.problems == []
@@ -206,9 +192,7 @@ def test_namespaced_key_round_trips_through_translate(
 
 
 def test_i18n_reference_argument_change_reported_unit() -> None:
-    problem = agy_reports.placeholder_problem(
-        REFERENCE_SOURCE, REFERENCE_CHANGED
-    )
+    problem = agy_reports.placeholder_problem(REFERENCE_SOURCE, REFERENCE_CHANGED)
 
     assert problem is not None
     assert problem.startswith("placeholders differ")
@@ -369,6 +353,4 @@ def test_translate_duplicate_key_reported_first_text_kept(
     result = json.loads(translate(allowlisted_repo, {"bye": "Goodbye"}))
 
     assert result["translations"] == {"bye": "Pa"}
-    assert result["problems"] == [
-        {"key": "bye", "problem": "returned more than once"}
-    ]
+    assert result["problems"] == [{"key": "bye", "problem": "returned more than once"}]

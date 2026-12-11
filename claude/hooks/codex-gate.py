@@ -48,19 +48,27 @@ CODEX_OFF_REASON = (
 
 def deny(reason: str) -> NoReturn:
     """Print a deny decision and exit."""
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"codex-gate: {reason}",
-        }
-    }))
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": f"codex-gate: {reason}",
+                }
+            }
+        )
+    )
     sys.exit(0)
 
 
 def is_subagent_transcript(path):
     parts = [part for part in path.replace("\\", "/").split("/") if part]
-    return bool(parts) and SUBAGENT_DIR in parts[:-1] and bool(SUBAGENT_FILE_RE.match(parts[-1]))
+    return (
+        bool(parts)
+        and SUBAGENT_DIR in parts[:-1]
+        and bool(SUBAGENT_FILE_RE.match(parts[-1]))
+    )
 
 
 def first_str(payload, keys):
@@ -91,7 +99,9 @@ def main():
             deny(REASON)
 
         transcripts = [payload.get(key) for key in TRANSCRIPT_KEYS]
-        transcripts = [path for path in transcripts if isinstance(path, str) and path.strip()]
+        transcripts = [
+            path for path in transcripts if isinstance(path, str) and path.strip()
+        ]
         if any(is_subagent_transcript(path) for path in transcripts):
             return
         if agent in RELAY_AGENTS and first_str(payload, AGENT_ID_KEYS):

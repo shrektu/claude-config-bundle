@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for the test-run classification of claude/bin/usage-report."""
+
 import importlib.machinery
 import importlib.util
 import json
@@ -11,7 +12,9 @@ import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-USAGE_REPORT = Path(__file__).resolve().parent.parent / "claude" / "bin" / "usage-report"
+USAGE_REPORT = (
+    Path(__file__).resolve().parent.parent / "claude" / "bin" / "usage-report"
+)
 HEREDOC_WRITE = "cat > e2e/login.spec.ts <<'EOF'\nimport { test } from 'playwright';\npytest\nnpm test\nEOF"
 HEREDOC_THEN_RUN = "cat <<EOF\npytest\nEOF\nnpm test"
 CASES = {
@@ -23,14 +26,23 @@ CASES = {
     "raw after cd": ("cd /srv/app && uv run pytest", (0, 1)),
     "raw ruff by path": ("/usr/bin/ruff check .", (0, 1)),
     "via verify": ("~/.claude/bin/verify -- pytest -q", (1, 0)),
-    "via verify with a quoted chain": ("~/.claude/bin/verify -- 'cd /srv/app && npm test'", (1, 0)),
+    "via verify with a quoted chain": (
+        "~/.claude/bin/verify -- 'cd /srv/app && npm test'",
+        (1, 0),
+    ),
     "verify only in an echo": ("echo verify && pytest", (0, 1)),
     "verify as an argument": ("grep verify notes.txt && pytest", (0, 1)),
     "grep for a runner name": ("grep -rn pytest docs", (0, 0)),
     "echo of a runner name": ("echo run pytest later", (0, 0)),
     "no test command": ("ls -la", (0, 0)),
-    "hyphenated quoted heredoc delimiter": ("cat > f.txt <<'PY-END'\npytest\nPY-END\nnpm test", (0, 1)),
-    "dash heredoc with a hyphenated delimiter": ("cat > f.txt <<-END-X\n\tpytest\n\tEND-X\nnpm test", (0, 1)),
+    "hyphenated quoted heredoc delimiter": (
+        "cat > f.txt <<'PY-END'\npytest\nPY-END\nnpm test",
+        (0, 1),
+    ),
+    "dash heredoc with a hyphenated delimiter": (
+        "cat > f.txt <<-END-X\n\tpytest\n\tEND-X\nnpm test",
+        (0, 1),
+    ),
     "bash -c raw": ("bash -c 'pytest -q'", (0, 1)),
     "sh -c raw": ('sh -c "npm test"', (0, 1)),
     "bash -c verify": ("bash -c '~/.claude/bin/verify -- pytest'", (1, 0)),
@@ -130,8 +142,22 @@ def load_module():
 
 
 def transcript_line(command: str) -> str:
-    return json.dumps({"type": "assistant", "message": {"id": "msg", "content": [
-        {"type": "tool_use", "id": "tool", "name": "Bash", "input": {"command": command}}]}})
+    return json.dumps(
+        {
+            "type": "assistant",
+            "message": {
+                "id": "msg",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "tool",
+                        "name": "Bash",
+                        "input": {"command": command},
+                    }
+                ],
+            },
+        }
+    )
 
 
 class ClassificationTest(unittest.TestCase):
@@ -154,9 +180,7 @@ def report_stdout(commands: tuple[str, ...]) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         session = Path(tmp) / ".claude" / "projects" / "p" / "s.jsonl"
         session.parent.mkdir(parents=True)
-        session.write_text(
-            "".join(transcript_line(c) + "\n" for c in commands)
-        )
+        session.write_text("".join(transcript_line(c) + "\n" for c in commands))
         result = subprocess.run(
             [sys.executable, str(USAGE_REPORT)],
             env={**os.environ, "HOME": tmp},
