@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-import os
 import sys
 
-MODE_VAR = "CLAUDE_MODE"
-PERSONAL_MODE = "personal"
+from claude_mode import is_personal_mode
+
 NOTICE = (
     "mode: personal (CLAUDE_MODE=personal) - Codex off: final review = "
     "reviewer-opus alone; "
@@ -16,7 +15,7 @@ NOTICE = (
 def main() -> int:
     """Print the personal-mode notice, or nothing in work mode."""
     try:
-        if os.environ.get(MODE_VAR, "").strip().lower() == PERSONAL_MODE:
+        if is_personal_mode():
             print(NOTICE)
     except OSError:
         return 0

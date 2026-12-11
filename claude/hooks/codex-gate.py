@@ -5,6 +5,8 @@ import re
 import sys
 from typing import NoReturn
 
+from claude_mode import is_personal_mode
+
 TOOL_PREFIX = "mcp__codex-worker__"
 RELAY_AGENTS = frozenset({"codex-runner"})
 IMPLEMENT_TOOL = TOOL_PREFIX + "codex_implement"
@@ -14,8 +16,6 @@ TRANSCRIPT_KEYS = ("agent_transcript_path", "transcript_path")
 SUBAGENT_DIR = "subagents"
 SUBAGENT_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
 OFF_VALUES = {"off", "0", "false", "no"}
-MODE_VAR = "CLAUDE_MODE"
-PERSONAL_MODE = "personal"
 
 REASON = (
     "Codex reviews run through the `codex-runner` agent (code gate). "
@@ -81,7 +81,7 @@ def main():
             return
         if tool == IMPLEMENT_TOOL:
             deny(IMPLEMENT_REASON)
-        if os.environ.get(MODE_VAR, "").strip().lower() == PERSONAL_MODE:
+        if is_personal_mode():
             deny(CODEX_OFF_REASON)
         if os.environ.get("CLAUDE_CODEX_GATE", "").strip().lower() in OFF_VALUES:
             return

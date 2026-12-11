@@ -38,6 +38,7 @@ def load_policy() -> ModuleType:
         message = f"cannot import {hook}"
         raise SystemExit(message)
     policy: ModuleType = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(hook)))
     spec.loader.exec_module(policy)
     return policy
 
