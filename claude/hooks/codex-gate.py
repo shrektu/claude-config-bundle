@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 import json
 import os
-import re
 import sys
 from typing import NoReturn
 
 from claude_mode import is_personal_mode
+from transcripts import is_subagent_transcript
 
 TOOL_PREFIX = "mcp__codex-worker__"
 RELAY_AGENTS = frozenset({"codex-runner"})
@@ -13,8 +13,6 @@ IMPLEMENT_TOOL = TOOL_PREFIX + "codex_implement"
 AGENT_KEYS = ("agent_type", "subagent_type")
 AGENT_ID_KEYS = ("agent_id",)
 TRANSCRIPT_KEYS = ("agent_transcript_path", "transcript_path")
-SUBAGENT_DIR = "subagents"
-SUBAGENT_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
 OFF_VALUES = {"off", "0", "false", "no"}
 
 REASON = (
@@ -60,15 +58,6 @@ def deny(reason: str) -> NoReturn:
         )
     )
     sys.exit(0)
-
-
-def is_subagent_transcript(path):
-    parts = [part for part in path.replace("\\", "/").split("/") if part]
-    return (
-        bool(parts)
-        and SUBAGENT_DIR in parts[:-1]
-        and bool(SUBAGENT_FILE_RE.match(parts[-1]))
-    )
 
 
 def first_str(payload, keys):
