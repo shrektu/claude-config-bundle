@@ -11,12 +11,13 @@ Cel: nowy feature używa tego, co już jest, i trafia w jedno, właściwe miejsc
 
 1. Przeczytaj `docs/ARCHITECTURE.md` i `docs/DOMAIN_MAP.md`.
 2. Znajdź, co już istnieje: podobne funkcje, serwisy, komponenty (szukaj po nazwach domenowych, synonimach, literałach, typach; użyj narzędzia MCP dupehound `check_duplication` dla szkicu nowej funkcji); reguły biznesowe, których feature dotyka; zależności z manifestu, stdlib i framework, które już to umieją (retry, debounce, walidacja, daty, HTTP, kolejki, cache…).
-3. Wypisz wyniki z plik:linia.
+3. **Biblioteki przed własnym kodem:** jeśli w repo nic tego nie robi i trzeba to zaimplementować, najpierw sprawdź, czy nie robi tego za nas biblioteka lub framework — najpierw te, które repo już ma, potem dojrzałe, utrzymywane pakiety do dodania (dokumentacja, rejestr pakietów). Zapisz, co sprawdzono i dlaczego pasuje albo nie pasuje.
+4. Wypisz wyniki z plik:linia.
 
 ## Faza 2: Plan (STOP, czekaj na akceptację)
 
 - co reużywam (plik:linia) i co rozszerzam,
-- co jest nowe i dlaczego nie da się tego zrobić istniejącym kodem,
+- co jest nowe i dlaczego nie da się tego zrobić istniejącym kodem ani biblioteką/frameworkiem (każda nowa zależność z nazwą, wersją i uzasadnieniem),
 - w którym module trafia nowa logika biznesowa, zgodnie z ARCHITECTURE.md,
 - nowe zależności między modułami (domyślnie zero; każdą uzasadnij),
 - szacowany rozmiar zmian,
