@@ -121,9 +121,7 @@ def run_git(
 ) -> str:
     """Run git in a directory and return its stdout."""
     command = ["git", "-C", str(root), *GIT_SAFE_CONFIG, *args]
-    return run_tool(
-        command, {**GIT_IDENTITY_ENV, **(env or {})}, allowed_codes
-    )
+    return run_tool(command, {**GIT_IDENTITY_ENV, **(env or {})}, allowed_codes)
 
 
 def run_git_in(workspace: Workspace, args: Sequence[str]) -> str:
@@ -205,9 +203,7 @@ def create_workspace(scratch: Path) -> Workspace:
 def commit_workspace(workspace: Workspace) -> None:
     """Commit every file currently in the workspace."""
     run_git_in(workspace, ["add", "-A"])
-    run_git_in(
-        workspace, ["commit", "-q", "--allow-empty", "-m", INITIAL_MESSAGE]
-    )
+    run_git_in(workspace, ["commit", "-q", "--allow-empty", "-m", INITIAL_MESSAGE])
 
 
 def dirty_paths(workspace: Workspace) -> list[str]:
@@ -230,9 +226,7 @@ def resolve_repo_root(project_path: str) -> Path:
     return Path(run_git(path, ["rev-parse", "--show-toplevel"]).strip())
 
 
-def add_attachment(
-    root: Path, index_file: Path, path: str, content: bytes
-) -> None:
+def add_attachment(root: Path, index_file: Path, path: str, content: bytes) -> None:
     """Add a file to the temporary index unless the path is taken."""
     index_env = {GIT_INDEX_FILE_ENV: str(index_file)}
     if run_git(root, ["ls-files", "--", path], index_env).strip():
@@ -360,9 +354,7 @@ def is_worktree_admin_dir(root: Path, candidate: Path) -> bool:
     return candidate.resolve().parent == worktrees
 
 
-def drop_worktree(
-    root: Path, workspace: Path, admin_dir: Path | None = None
-) -> None:
+def drop_worktree(root: Path, workspace: Path, admin_dir: Path | None = None) -> None:
     """Remove a worktree without touching any other registration."""
     try:
         run_git(root, ["worktree", "remove", "--force", str(workspace)])
@@ -380,9 +372,7 @@ def snapshot_workspace(
 ) -> Iterator[Workspace]:
     """Check out a snapshot into a disposable worktree, files attached."""
     with scratch_dir() as scratch:
-        commit = snapshot_commit(
-            root, scratch / INDEX_NAME, extra_files, commit
-        )
+        commit = snapshot_commit(root, scratch / INDEX_NAME, extra_files, commit)
         path = scratch / WORKTREE_NAME
         admin_dir: Path | None = None
         try:

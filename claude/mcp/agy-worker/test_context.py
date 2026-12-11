@@ -62,9 +62,7 @@ def test_python_method_in_class_found_by_upward_scan() -> None:
 
 def test_python_top_level_def_changed_in_body() -> None:
     image = "X = 1\n\n\ndef total(price):\n    return price + 1\n"
-    diff = file_diff(
-        "pricing.py", 5, ["-    return price", "+    return price + 1"]
-    )
+    diff = file_diff("pricing.py", 5, ["-    return price", "+    return price + 1"])
 
     names = changed_names(diff, reader({"pricing.py": image}))
 
@@ -154,9 +152,7 @@ def test_multiline_arrow_function_name_found_from_body_change() -> None:
 
 
 def test_c_function_at_column_zero_found_from_body_change() -> None:
-    image = (
-        "static int compute_total(int price)\n{\n    return price * 3;\n}\n"
-    )
+    image = "static int compute_total(int price)\n{\n    return price * 3;\n}\n"
     diff = file_diff(
         "pricing.c", 3, ["-    return price * 2;", "+    return price * 3;"]
     )
@@ -226,30 +222,22 @@ def test_call_sites_in_changed_files_excluded() -> None:
 
     sites = select_call_sites(["total"], hits, frozenset({"pricing.py"}))
 
-    assert sites == CallSites(
-        ["total:", "  api.py:5: return pricing.total(price)"], []
-    )
+    assert sites == CallSites(["total:", "  api.py:5: return pricing.total(price)"], [])
 
 
 def test_name_without_callers_reported_on_a_trailing_line() -> None:
     hits = [hit("total", "pricing.py", 2)]
 
-    sites = select_call_sites(
-        ["total", "orphan"], hits, frozenset({"pricing.py"})
-    )
+    sites = select_call_sites(["total", "orphan"], hits, frozenset({"pricing.py"}))
 
     assert sites.lines == []
-    assert sites.all_lines() == [
-        "No call sites in unchanged files: total, orphan"
-    ]
+    assert sites.all_lines() == ["No call sites in unchanged files: total, orphan"]
 
 
 def test_common_name_capped_per_name_and_total() -> None:
     names = [f"name_{index}" for index in range(11)]
     hits = [
-        hit(name, f"caller_{line}.py", line)
-        for name in names
-        for line in range(1, 11)
+        hit(name, f"caller_{line}.py", line) for name in names for line in range(1, 11)
     ]
 
     sites = select_call_sites(names, hits, frozenset())
@@ -404,8 +392,6 @@ def test_indented_method_with_qualifiers_or_generics_is_named(
 
 
 def test_indented_control_flow_is_still_not_a_method() -> None:
-    diff = file_diff(
-        "Service.java", 1, ["+    if (ready) {", "+    while (busy) {"]
-    )
+    diff = file_diff("Service.java", 1, ["+    if (ready) {", "+    while (busy) {"])
 
     assert changed_names(diff, reader({})) == []

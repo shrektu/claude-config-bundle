@@ -191,9 +191,7 @@ def guarded(action: Callable[[], str]) -> str:
         return AgyUnavailableError(f"invalid argument: {error}").render()
 
 
-def structured[ModelT: BaseModel](
-    model_type: type[ModelT], payload: object
-) -> ModelT:
+def structured[ModelT: BaseModel](model_type: type[ModelT], payload: object) -> ModelT:
     """Validate the structured output of agy against a model."""
     try:
         return model_type.model_validate(payload)
@@ -239,9 +237,7 @@ def run_snapshot_job(
     """Run a prompt against a snapshot commit of the repository."""
     check_prompt_size(prompt)
     job = AgyJob(prompt, model, timeout_seconds, None)
-    envelope = run_job(
-        lambda: snapshot_workspace(root, attachments, commit), job
-    )
+    envelope = run_job(lambda: snapshot_workspace(root, attachments, commit), job)
     return (envelope.response or "").strip()
 
 
@@ -267,8 +263,7 @@ def review_plan(request: PlanRequest) -> str:
         root, prompt, request.model, PLAN_TIMEOUT_SECONDS, commit
     )
     header = (
-        f"Gemini review completed (mode=plan, model={request.model}, "
-        "workspace=clean)."
+        f"Gemini review completed (mode=plan, model={request.model}, workspace=clean)."
     )
     return f"{header}\n\nFindings:\n{findings}"
 
@@ -302,10 +297,7 @@ def host_command_output(command: Sequence[str], label: str) -> str:
         fail(f"cannot run {label}: {error}")
     if run.returncode:
         detail = run.stderr.decode(TEXT_ENCODING, DECODE_ERRORS)
-        fail(
-            f"{label} failed (exit code {run.returncode}): "
-            f"{stderr_tail(detail)}"
-        )
+        fail(f"{label} failed (exit code {run.returncode}): {stderr_tail(detail)}")
     return run.stdout.decode(TEXT_ENCODING, DECODE_ERRORS)
 
 
@@ -399,8 +391,7 @@ def review_code(request: CodeReviewRequest) -> str:
         attachments,
     )
     header = (
-        f"Gemini review completed (mode=code, model={request.model}, "
-        "workspace=clean)."
+        f"Gemini review completed (mode=code, model={request.model}, workspace=clean)."
     )
     return f"{header}\n\nFindings:\n{findings}"
 
@@ -425,8 +416,7 @@ def write_text(request: WriteRequest) -> str:
     envelope = run_job(empty_workspace, job)
     text = (envelope.response or "").strip()
     header = (
-        f"Gemini text completed (model={request.model}, "
-        f"kind={kind}, workspace=clean)."
+        f"Gemini text completed (model={request.model}, kind={kind}, workspace=clean)."
     )
     return f"{header}\n\n{text}"
 
@@ -451,10 +441,7 @@ def consult_debug(request: DebugRequest) -> str:
         commit,
         {EVIDENCE_PATH: request.evidence.encode(TEXT_ENCODING)},
     )
-    header = (
-        f"Argon debug consult completed (model={request.model}, "
-        "workspace=clean)."
-    )
+    header = f"Argon debug consult completed (model={request.model}, workspace=clean)."
     return f"{header}\n\nFindings:\n{findings}"
 
 
@@ -468,9 +455,7 @@ def check_datasheet(request: DatasheetRequest) -> str:
     window = page_window(pdf, request.first_page, request.last_page)
     prompt = datasheet_prompt(claims, request.context)
     check_prompt_size(prompt)
-    job = AgyJob(
-        prompt, request.model, DATASHEET_TIMEOUT_SECONDS, DATASHEET_SCHEMA
-    )
+    job = AgyJob(prompt, request.model, DATASHEET_TIMEOUT_SECONDS, DATASHEET_SCHEMA)
     envelope = run_job(lambda: pdf_workspace(pdf, window), job)
     output = structured(DatasheetOutput, envelope.structured_output)
     header = (
@@ -495,9 +480,7 @@ def translate_entries(request: TranslateRequest) -> str:
         request.context,
     )
     check_prompt_size(prompt)
-    job = AgyJob(
-        prompt, request.model, TRANSLATE_TIMEOUT_SECONDS, TRANSLATE_SCHEMA
-    )
+    job = AgyJob(prompt, request.model, TRANSLATE_TIMEOUT_SECONDS, TRANSLATE_SCHEMA)
     envelope = run_job(empty_workspace, job)
     output = structured(TranslationOutput, envelope.structured_output)
     report = translation_report(request.model, request.entries, output)
@@ -512,8 +495,7 @@ def list_models() -> str:
     listing = run.stdout.strip()
     if run.returncode or not listing:
         fail(
-            f"agy models failed (exit code {run.returncode}): "
-            f"{stderr_tail(run.stderr)}"
+            f"agy models failed (exit code {run.returncode}): {stderr_tail(run.stderr)}"
         )
     return listing
 
@@ -579,9 +561,7 @@ def agy_datasheet_check(  # noqa: PLR0913
     model: str = DEFAULT_ARGON_MODEL,
 ) -> str:
     """Check numbered claims against a PDF datasheet with Gemini Argon."""
-    request = DatasheetRequest(
-        pdf_path, claims, context, first_page, last_page, model
-    )
+    request = DatasheetRequest(pdf_path, claims, context, first_page, last_page, model)
     return guarded(lambda: check_datasheet(request))
 
 
@@ -642,9 +622,7 @@ def agy_write(  # noqa: PLR0913
     model: str = DEFAULT_GEMINI_LOW_MODEL,
 ) -> str:
     """Write a PR, Jira, review or UI text from facts with Gemini."""
-    request = WriteRequest(
-        project_path, kind, facts, template, language, model
-    )
+    request = WriteRequest(project_path, kind, facts, template, language, model)
     return guarded(lambda: write_text(request))
 
 

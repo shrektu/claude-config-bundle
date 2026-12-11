@@ -89,9 +89,7 @@ def fake_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeCodex:
     marker = tmp_path / MARKER_FILE
     argv = tmp_path / ARGV_FILE
     script = tmp_path / FAKE_CODEX_FILE
-    script.write_text(
-        FAKE_CODEX_SOURCE.format(marker=str(marker), argv_path=str(argv))
-    )
+    script.write_text(FAKE_CODEX_SOURCE.format(marker=str(marker), argv_path=str(argv)))
     script.chmod(EXECUTABLE_MODE)
     monkeypatch.setenv("CODEX_BIN", str(script))
     return FakeCodex(marker=marker, argv=argv)
@@ -165,12 +163,8 @@ def test_codex_code_mode_defaults_to_medium(dirty_repo: Path) -> None:
         project_path=str(dirty_repo),
     )
 
-    assert (
-        "mode=code, model=gpt-6.2-sol, reasoning_effort=medium," in code_result
-    )
-    assert (
-        "mode=plan, model=gpt-6.2-sol, reasoning_effort=high," in plan_result
-    )
+    assert "mode=code, model=gpt-6.2-sol, reasoning_effort=medium," in code_result
+    assert "mode=plan, model=gpt-6.2-sol, reasoning_effort=high," in plan_result
 
 
 def test_debug_consult_sends_problem_and_evidence_with_sol_high_read_only(
@@ -215,9 +209,7 @@ def test_debug_consult_nonzero_exit_reports_code(
 def test_debug_consult_timeout_reports_error(
     clean_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        codex_worker, "REVIEW_TIMEOUT_SECONDS", SHORT_TIMEOUT_SECONDS
-    )
+    monkeypatch.setattr(codex_worker, "REVIEW_TIMEOUT_SECONDS", SHORT_TIMEOUT_SECONDS)
     monkeypatch.setenv(FAKE_SLEEP_ENV, str(SLEEP_SECONDS))
 
     result = debug_consult(clean_repo)
@@ -252,9 +244,7 @@ def test_debug_consult_with_missing_project_path_reports_it_without_calling_code
     assert not fake_codex.ran()
 
 
-def test_review_rejects_debug_mode(
-    clean_repo: Path, fake_codex: FakeCodex
-) -> None:
+def test_review_rejects_debug_mode(clean_repo: Path, fake_codex: FakeCodex) -> None:
     result = codex_worker.codex_review_changes(
         review_focus=REVIEW_FOCUS,
         mode=codex_worker.MODE_DEBUG,
@@ -364,9 +354,7 @@ def test_review_nonzero_exit_reports_code(
 def test_review_timeout_reports_error(
     dirty_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        codex_worker, "REVIEW_TIMEOUT_SECONDS", SHORT_TIMEOUT_SECONDS
-    )
+    monkeypatch.setattr(codex_worker, "REVIEW_TIMEOUT_SECONDS", SHORT_TIMEOUT_SECONDS)
     monkeypatch.setenv(FAKE_SLEEP_ENV, str(SLEEP_SECONDS))
 
     result = review(dirty_repo, diff_base=HEAD_REF)

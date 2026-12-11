@@ -101,9 +101,7 @@ def test_file_list_truncated_in_huge_repo_unit() -> None:
 
 def test_call_sites_outrank_the_inline_diff_unit() -> None:
     sites = ["total:", "  api.py:5: pricing.total(price)"]
-    inline = agy_prompts.fit_code_review(
-        FOCUS, LARGE_DIFF, sites, [], 1_000_000
-    ).prompt
+    inline = agy_prompts.fit_code_review(FOCUS, LARGE_DIFF, sites, [], 1_000_000).prompt
     limit = size(inline) - 1
 
     fitted = agy_prompts.fit_code_review(FOCUS, LARGE_DIFF, sites, [], limit)
@@ -132,9 +130,7 @@ SITE_LINES = ["total:", "  api.py:5: pricing.total(price)"]
 
 
 def test_inline_diff_precedes_call_sites_and_file_list_unit() -> None:
-    fitted = agy_prompts.fit_code_review(
-        FOCUS, "DIFF", SITE_LINES, ["a.py"], 1_000_000
-    )
+    fitted = agy_prompts.fit_code_review(FOCUS, "DIFF", SITE_LINES, ["a.py"], 1_000_000)
 
     prompt = fitted.prompt
     assert fitted.diff_inline
@@ -148,9 +144,7 @@ def test_inline_diff_precedes_call_sites_and_file_list_unit() -> None:
 
 
 def test_attached_diff_keeps_context_before_output_format_unit() -> None:
-    fitted = agy_prompts.fit_code_review(
-        FOCUS, LARGE_DIFF, SITE_LINES, ["a.py"], 3_000
-    )
+    fitted = agy_prompts.fit_code_review(FOCUS, LARGE_DIFF, SITE_LINES, ["a.py"], 3_000)
 
     prompt = fitted.prompt
     assert not fitted.diff_inline

@@ -8,17 +8,11 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 SHIPPED_ALLOWLIST = (
-    (Path(agy_remotes.__file__).parent / "allowed-remotes.txt")
-    .read_text()
-    .split()
+    (Path(agy_remotes.__file__).parent / "allowed-remotes.txt").read_text().split()
 )
-NAME_STRATEGY = st.from_regex(
-    r"[A-Za-z0-9][A-Za-z0-9_-]{0,15}", fullmatch=True
-)
+NAME_STRATEGY = st.from_regex(r"[A-Za-z0-9][A-Za-z0-9_-]{0,15}", fullmatch=True)
 HOST_STRATEGY = st.sampled_from(["github.com", "bitbucket.org"])
-HOST_CASE_STRATEGY = st.sampled_from(
-    [str.lower, str.upper, str.title, str.swapcase]
-)
+HOST_CASE_STRATEGY = st.sampled_from([str.lower, str.upper, str.title, str.swapcase])
 
 
 def shipped_allows(url: str) -> bool:

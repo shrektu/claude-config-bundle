@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Regression matrix for codex-gate.py (the sibling file by default; pass another path as argv[1])."""
+
 import json, subprocess, os, sys
 from typing import Any
 
-hook = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex-gate.py")
+hook = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "codex-gate.py")
+)
 CODEX = "mcp__codex-worker__codex_review_changes"
 CODEX_IMPLEMENT = "mcp__codex-worker__codex_implement"
 STRONG = "implementer-strong"
@@ -48,30 +53,70 @@ def denies(out: str) -> bool:
         block = json.loads(out)["hookSpecificOutput"]
     except Exception:
         return False
-    return (block.get("hookEventName") == "PreToolUse"
-            and block.get("permissionDecision") == "deny"
-            and "codex-runner" in block.get("permissionDecisionReason", ""))
+    return (
+        block.get("hookEventName") == "PreToolUse"
+        and block.get("permissionDecision") == "deny"
+        and "codex-runner" in block.get("permissionDecisionReason", "")
+    )
 
 
 deny = [
     ({"tool_name": CODEX, "transcript_path": MAIN}, "main session by transcript path"),
-    ({"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "claude"}, "a commanding session must use the relay"),
-    ({"tool_name": CODEX, "transcript_path": SUB, "agent_type": "general-purpose"}, "another agent must use the relay"),
-    ({"tool_name": CODEX, "agent_type": "Explore"}, "agent_type wins over a missing path"),
-    ({"tool_name": "mcp__codex-worker__anything_else", "transcript_path": MAIN}, "whole server is gated"),
-    ({"tool_name": CODEX, "transcript_path": MAIN, "subagent_type": "Explore"}, "subagent_type key is read too"),
-    ({"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "codex-runner"},
-     "`claude --agent codex-runner` on a main session is not a spawned runner"),
-    ({"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "codex-runner", "agent_id": ""},
-     "an empty agent id does not back the agent name"),
-    ({"tool_name": CODEX, "transcript_path": SPOOFED},
-     "a main transcript under a project dir named subagents is still a main session"),
-    ({"tool_name": CODEX, "transcript_path": SPOOFED, "agent_type": "codex-runner"},
-     "the spoofed path does not rescue an unbacked runner name"),
-    ({"tool_name": CODEX, "transcript_path": f"{PROJECTS}/proj/{SESSION}/subagents/{SESSION}.jsonl"},
-     "a subagents directory without an agent- transcript is not a subagent"),
-    ({"tool_name": CODEX, "transcript_path": f"{PROJECTS}/proj/{SESSION}/agent-a4f3eb035e316a448.jsonl"},
-     "an agent- file outside a subagents directory is not a subagent"),
+    (
+        {"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "claude"},
+        "a commanding session must use the relay",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": SUB, "agent_type": "general-purpose"},
+        "another agent must use the relay",
+    ),
+    (
+        {"tool_name": CODEX, "agent_type": "Explore"},
+        "agent_type wins over a missing path",
+    ),
+    (
+        {"tool_name": "mcp__codex-worker__anything_else", "transcript_path": MAIN},
+        "whole server is gated",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": MAIN, "subagent_type": "Explore"},
+        "subagent_type key is read too",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "codex-runner"},
+        "`claude --agent codex-runner` on a main session is not a spawned runner",
+    ),
+    (
+        {
+            "tool_name": CODEX,
+            "transcript_path": MAIN,
+            "agent_type": "codex-runner",
+            "agent_id": "",
+        },
+        "an empty agent id does not back the agent name",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": SPOOFED},
+        "a main transcript under a project dir named subagents is still a main session",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": SPOOFED, "agent_type": "codex-runner"},
+        "the spoofed path does not rescue an unbacked runner name",
+    ),
+    (
+        {
+            "tool_name": CODEX,
+            "transcript_path": f"{PROJECTS}/proj/{SESSION}/subagents/{SESSION}.jsonl",
+        },
+        "a subagents directory without an agent- transcript is not a subagent",
+    ),
+    (
+        {
+            "tool_name": CODEX,
+            "transcript_path": f"{PROJECTS}/proj/{SESSION}/agent-a4f3eb035e316a448.jsonl",
+        },
+        "an agent- file outside a subagents directory is not a subagent",
+    ),
     (
         {"tool_name": CODEX_IMPLEMENT, "transcript_path": MAIN},
         "main session cannot call codex_implement",
@@ -161,16 +206,42 @@ deny.extend(
     ]
 )
 allow = [
-    ({"tool_name": CODEX, "transcript_path": SUB, "agent_type": "codex-runner"}, "runner on its own transcript"),
-    ({"tool_name": CODEX, "transcript_path": NESTED_SUB}, "a nested subagent transcript still counts"),
-    ({"tool_name": CODEX, "agent_transcript_path": SUB, "transcript_path": MAIN, "agent_type": "codex-runner"},
-     "runner reporting the parent transcript beside its own"),
-    ({"tool_name": CODEX, "transcript_path": MAIN, "agent_type": "codex-runner", "agent_id": AGENT_ID},
-     "spawned runner identified by agent id"),
-    ({"tool_name": CODEX, "agent_type": "codex-runner"}, "runner without any path, fail open"),
+    (
+        {"tool_name": CODEX, "transcript_path": SUB, "agent_type": "codex-runner"},
+        "runner on its own transcript",
+    ),
+    (
+        {"tool_name": CODEX, "transcript_path": NESTED_SUB},
+        "a nested subagent transcript still counts",
+    ),
+    (
+        {
+            "tool_name": CODEX,
+            "agent_transcript_path": SUB,
+            "transcript_path": MAIN,
+            "agent_type": "codex-runner",
+        },
+        "runner reporting the parent transcript beside its own",
+    ),
+    (
+        {
+            "tool_name": CODEX,
+            "transcript_path": MAIN,
+            "agent_type": "codex-runner",
+            "agent_id": AGENT_ID,
+        },
+        "spawned runner identified by agent id",
+    ),
+    (
+        {"tool_name": CODEX, "agent_type": "codex-runner"},
+        "runner without any path, fail open",
+    ),
     ({"tool_name": CODEX, "transcript_path": SUB}, "unnamed subagent, fail open"),
     ({"tool_name": CODEX}, "no session evidence at all, fail open"),
-    ({"tool_name": "Bash", "tool_input": {"command": "ls"}, "transcript_path": MAIN}, "other tools untouched"),
+    (
+        {"tool_name": "Bash", "tool_input": {"command": "ls"}, "transcript_path": MAIN},
+        "other tools untouched",
+    ),
     ({"tool_name": "Agent", "transcript_path": MAIN}, "agent spawns untouched"),
 ]
 deny.append(
@@ -179,7 +250,15 @@ deny.append(
         "the archived plan-gate-runner is no relay any more",
     )
 )
-garbage = ["", "null", "[]", "{", '{"tool_name": 42}', '{"tool_name": null}', '{"tool_name": "' + CODEX + '", "transcript_path": 7}']
+garbage = [
+    "",
+    "null",
+    "[]",
+    "{",
+    '{"tool_name": 42}',
+    '{"tool_name": null}',
+    '{"tool_name": "' + CODEX + '", "transcript_path": 7}',
+]
 
 bad = 0
 for payload, label in deny:
@@ -203,9 +282,13 @@ for raw in garbage:
     )
     if not (proc.returncode == 0 and proc.stdout.strip() == "" and proc.stderr == ""):
         bad += 1
-        print(f"GARBAGE FAIL {raw!r}: rc={proc.returncode} out={proc.stdout[:150]!r} err={proc.stderr[:120]!r}")
+        print(
+            f"GARBAGE FAIL {raw!r}: rc={proc.returncode} out={proc.stdout[:150]!r} err={proc.stderr[:120]!r}"
+        )
 
-rc, out, err = run({"tool_name": CODEX, "transcript_path": MAIN}, env={"CLAUDE_CODEX_GATE": "off"})
+rc, out, err = run(
+    {"tool_name": CODEX, "transcript_path": MAIN}, env={"CLAUDE_CODEX_GATE": "off"}
+)
 if not (rc == 0 and out.strip() == "" and err == ""):
     bad += 1
     print(f"ESCAPE HATCH FAIL: rc={rc} out={out[:200]!r} err={err[:120]!r}")
@@ -219,8 +302,7 @@ for implement_payload in (
     if not (rc == 0 and denies(out) and err == ""):
         bad += 1
         print(
-            f"IMPLEMENT UNDER ESCAPE HATCH FAIL: {implement_payload} "
-            f"out={out[:200]!r}"
+            f"IMPLEMENT UNDER ESCAPE HATCH FAIL: {implement_payload} out={out[:200]!r}"
         )
 
 rc, out, err = run({"tool_name": CODEX, "transcript_path": MAIN})
@@ -231,7 +313,15 @@ needles = ["gpt-6.2-sol medium", "codex-runner"]
 missing = [needle for needle in needles if needle not in reason]
 stale = [
     word
-    for word in ("gpt-6-astra", STRONG, "Argon", "Flash", "gpt-6.1-sol", "plan-gate-runner", "Gemini first")
+    for word in (
+        "gpt-6-astra",
+        STRONG,
+        "Argon",
+        "Flash",
+        "gpt-6.1-sol",
+        "plan-gate-runner",
+        "Gemini first",
+    )
     if word in reason
 ]
 if missing or stale:
@@ -241,13 +331,8 @@ if missing or stale:
 rc, out, err = run({"tool_name": CODEX_IMPLEMENT, "transcript_path": MAIN})
 implement_reason = ""
 if out.strip():
-    implement_reason = json.loads(out)["hookSpecificOutput"][
-        "permissionDecisionReason"
-    ]
-if (
-    "escalation was removed" not in implement_reason
-    or STRONG in implement_reason
-):
+    implement_reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+if "escalation was removed" not in implement_reason or STRONG in implement_reason:
     bad += 1
     print(f"IMPLEMENT MESSAGE FAIL: {implement_reason[:300]!r}")
 
@@ -264,9 +349,7 @@ for off_payload in codex_off_cases:
     rc, out, err = run(off_payload, env=PERSONAL)
     off_reason = ""
     if out.strip():
-        off_reason = json.loads(out)["hookSpecificOutput"][
-            "permissionDecisionReason"
-        ]
+        off_reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
     if not (rc == 0 and err == "" and CODEX_OFF_REASON in off_reason):
         bad += 1
         print(f"CODEX OFF FAIL: {off_payload} out={out[:200]!r}")
@@ -342,14 +425,7 @@ for leftover in ("off", "0", "false", "no"):
         bad += 1
         print(f"LEFTOVER CLAUDE_CODEX FAIL {leftover!r} -> {out[:200]!r}")
 
-total = (
-    len(deny)
-    + len(allow)
-    + len(garbage)
-    + 6
-    + len(codex_off_cases)
-    + edge_checks
-)
+total = len(deny) + len(allow) + len(garbage) + 6 + len(codex_off_cases) + edge_checks
 print(
     f"hook: {hook}\ndeny cases: {len(deny)}, allow cases: {len(allow)}, "
     f"garbage: {len(garbage)}, escape hatch: 1, implement escape hatch: 3, "

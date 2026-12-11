@@ -41,8 +41,7 @@ TEMPLATE_FILE = ".agy/template.md"
 STYLE_GUIDE_FILE = ".agy/style-guide.md"
 EVIDENCE_FILE = ".agy/evidence.txt"
 CODE_FINDINGS = (
-    "[IMPORTANT] tracked.txt:1 — value is dropped — empty file -> data loss\n"
-    "FAIL"
+    "[IMPORTANT] tracked.txt:1 — value is dropped — empty file -> data loss\nFAIL"
 )
 CODE_SUCCESS_TEXT = (
     "Gemini review completed "
@@ -117,9 +116,7 @@ def review_of_edited_repo(repo: Path) -> str:
 CALL_SITES_LABEL = "Call sites in unchanged files"
 FILES_LABEL = "Repository files"
 MORE_FILES_PATTERN = re.compile(r"\.\.\. (\d+) more files not listed")
-PRICING_BEFORE = (
-    "def total(price, customer):\n    return price * customer.discount\n"
-)
+PRICING_BEFORE = "def total(price, customer):\n    return price * customer.discount\n"
 PRICING_AFTER = (
     "def total(price, customer):\n    return price * (1 - customer.discount)\n"
 )
@@ -175,9 +172,7 @@ def test_code_review_excludes_call_sites_in_changed_files(
     (allowlisted_repo / "inventory.py").write_text(INVENTORY_SOURCE)
     git(allowlisted_repo, "add", "inventory.py")
     git(allowlisted_repo, "commit", "-q", "-m", "inventory")
-    (allowlisted_repo / "inventory.py").write_text(
-        INVENTORY_SOURCE + "\n\nX = 1\n"
-    )
+    (allowlisted_repo / "inventory.py").write_text(INVENTORY_SOURCE + "\n\nX = 1\n")
 
     code_review(allowlisted_repo)
 
@@ -335,9 +330,7 @@ def test_code_review_explicit_model_overrides_default(
 ) -> None:
     monkeypatch.setenv("AGY_FAKE_RESPONSE", CODE_FINDINGS)
 
-    result = code_review(
-        edited_repo(allowlisted_repo), model=GEMINI_MEDIUM_MODEL
-    )
+    result = code_review(edited_repo(allowlisted_repo), model=GEMINI_MEDIUM_MODEL)
 
     assert f"model={GEMINI_MEDIUM_MODEL}," in result
     argv = fake_agy.invocation().argv
@@ -367,9 +360,7 @@ def test_write_explicit_model_overrides_default(
 
     result = write(allowlisted_repo, model=GEMINI_MEDIUM_MODEL)
 
-    assert result == WRITE_SUCCESS_TEXT.replace(
-        GEMINI_LOW_MODEL, GEMINI_MEDIUM_MODEL
-    )
+    assert result == WRITE_SUCCESS_TEXT.replace(GEMINI_LOW_MODEL, GEMINI_MEDIUM_MODEL)
     argv = fake_agy.invocation().argv
     assert argv[argv.index("--model") + 1] == GEMINI_MEDIUM_MODEL
 
@@ -478,9 +469,7 @@ def test_write_kind_schema_is_enum() -> None:
         "ui_message",
         "review_comment",
     ]
-    assert schema.inputSchema["properties"]["kind"] == {
-        "$ref": "#/$defs/WriteKind"
-    }
+    assert schema.inputSchema["properties"]["kind"] == {"$ref": "#/$defs/WriteKind"}
 
 
 def test_code_review_empty_diff_unavailable(
@@ -506,9 +495,7 @@ def test_code_review_bad_base_unavailable(
     assert (allowlisted_repo / TRACKED_FILE).read_text() == "edited\n"
 
 
-def test_code_review_not_allowlisted(
-    fake_agy: FakeAgy, foreign_repo: Path
-) -> None:
+def test_code_review_not_allowlisted(fake_agy: FakeAgy, foreign_repo: Path) -> None:
     result = review_of_edited_repo(foreign_repo)
 
     assert result.startswith("AGY-UNAVAILABLE: ")
@@ -634,9 +621,7 @@ def test_write_not_allowlisted(fake_agy: FakeAgy, foreign_repo: Path) -> None:
     assert not fake_agy.ran()
 
 
-def test_write_refuses_argon(
-    fake_agy: FakeAgy, allowlisted_repo: Path
-) -> None:
+def test_write_refuses_argon(fake_agy: FakeAgy, allowlisted_repo: Path) -> None:
     result = write(allowlisted_repo, model=ARGON_MODEL)
 
     assert result.startswith("AGY-UNAVAILABLE: ")
@@ -779,9 +764,7 @@ def test_quoted_path_changed_file_is_excluded_and_its_name_found(
     fake_agy: FakeAgy, allowlisted_repo: Path
 ) -> None:
     weird = 'we"ird.py'
-    commit_files(
-        allowlisted_repo, {weird: TOTAL_BEFORE, "api.py": PRICE_CALLER}
-    )
+    commit_files(allowlisted_repo, {weird: TOTAL_BEFORE, "api.py": PRICE_CALLER})
     (allowlisted_repo / weird).write_text(TOTAL_AFTER)
 
     code_review(allowlisted_repo)
@@ -795,9 +778,7 @@ def test_non_ascii_changed_file_is_excluded_from_call_sites(
     fake_agy: FakeAgy, allowlisted_repo: Path
 ) -> None:
     name = "zażółć.py"
-    commit_files(
-        allowlisted_repo, {name: TOTAL_BEFORE, "api.py": PRICE_CALLER}
-    )
+    commit_files(allowlisted_repo, {name: TOTAL_BEFORE, "api.py": PRICE_CALLER})
     (allowlisted_repo / name).write_text(TOTAL_AFTER)
 
     code_review(allowlisted_repo)

@@ -57,9 +57,7 @@ for value in PERSONAL_VALUES:
         checks += 1
         if not (rc == 0 and out == NOTICE and not err):
             bad += 1
-            print(
-                f"PERSONAL FAIL {value!r} {stdin!r} -> rc={rc} {out[:200]!r}"
-            )
+            print(f"PERSONAL FAIL {value!r} {stdin!r} -> rc={rc} {out[:200]!r}")
 
 for work_value in WORK_VALUES:
     for stdin in STDINS:
@@ -67,9 +65,7 @@ for work_value in WORK_VALUES:
         checks += 1
         if not (rc == 0 and out == "" and not err):
             bad += 1
-            print(
-                f"WORK FAIL {work_value!r} {stdin!r} -> rc={rc} {out[:200]!r}"
-            )
+            print(f"WORK FAIL {work_value!r} {stdin!r} -> rc={rc} {out[:200]!r}")
 
 rc, out, err = run(None, "", {"CLAUDE_CODEX": "off"})
 checks += 1

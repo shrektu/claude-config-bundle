@@ -170,9 +170,7 @@ def start_proxy(address: str, socket_path: Path) -> "subprocess.Popen[str]":
         fail(f"sandbox unavailable: cannot start D-Bus proxy {proxy}: {error}")
 
 
-def wait_for_socket(
-    process: "subprocess.Popen[str]", socket_path: Path
-) -> None:
+def wait_for_socket(process: "subprocess.Popen[str]", socket_path: Path) -> None:
     """Wait until the proxy has created its socket."""
     deadline = time.monotonic() + PROXY_STARTUP_SECONDS
     while not socket_path.exists():
@@ -316,9 +314,7 @@ def wait_for_exit(
     return False
 
 
-def run_command(
-    command: Sequence[str], cwd: Path, timeout_seconds: float
-) -> AgyRun:
+def run_command(command: Sequence[str], cwd: Path, timeout_seconds: float) -> AgyRun:
     """Run a command in its own process group and collect its output."""
     try:
         process = subprocess.Popen(
@@ -356,9 +352,7 @@ def run_command(
             terminate_group(process)
             for reader in readers:
                 reader.join(PIPE_JOIN_SECONDS)
-    return AgyRun(
-        "".join(out_lines), "".join(err_lines), process.returncode, timed_out
-    )
+    return AgyRun("".join(out_lines), "".join(err_lines), process.returncode, timed_out)
 
 
 def run_agy(
@@ -407,9 +401,7 @@ def check_outcome(run: AgyRun, timeout_seconds: float) -> None:
         fail(f"sandbox unavailable: {stderr_tail(run.stderr)}")
 
 
-def envelope_problem(
-    envelope: Envelope, *, expects_schema: bool
-) -> str | None:
+def envelope_problem(envelope: Envelope, *, expects_schema: bool) -> str | None:
     """Describe why an envelope is not a success, or None if it is one."""
     if envelope.status != AgyStatus.SUCCESS:
         detail = envelope.error or envelope.response or ""
@@ -428,10 +420,7 @@ def read_envelope(run: AgyRun, job: AgyJob) -> Envelope:
     tail = stderr_tail(run.stderr)
     if envelope is None:
         shown = tail or run.stdout.strip()[-STDERR_TAIL_CHARS:]
-        fail(
-            f"agy printed no JSON envelope (exit code {run.returncode}): "
-            f"{shown}"
-        )
+        fail(f"agy printed no JSON envelope (exit code {run.returncode}): {shown}")
     problem = envelope_problem(envelope, expects_schema=job.schema is not None)
     if problem is not None:
         if QUOTA_PATTERN.search(f"{envelope.error or ''}\n{tail}"):

@@ -43,9 +43,7 @@ class Sandbox:
     def __init__(self, tmp: Path) -> None:
         self.state_dir = tmp / "state"
         self.main_path = tmp / "projects" / "p" / "session.jsonl"
-        self.sub_path = (
-            tmp / "projects" / "p" / "subagents" / "agent-abc.jsonl"
-        )
+        self.sub_path = tmp / "projects" / "p" / "subagents" / "agent-abc.jsonl"
         self.sub_path.parent.mkdir(parents=True)
 
     def run(
@@ -122,14 +120,10 @@ class Checks:
 
 def threshold_scenarios(checks: Checks, sandbox: Sandbox) -> None:
     write_transcript(sandbox.main_path, [entry(OVER)])
-    checks.warns(
-        "warns_main_session", sandbox.run(sandbox.main_path, session="a")
-    )
+    checks.warns("warns_main_session", sandbox.run(sandbox.main_path, session="a"))
     post_tool = sandbox.run(sandbox.main_path, session="b", event=POST_TOOL)
     checks.warns("post_tool_event", post_tool, event=POST_TOOL)
-    typed = sandbox.run(
-        sandbox.main_path, session="c", agent_type="implementer"
-    )
+    typed = sandbox.run(sandbox.main_path, session="c", agent_type="implementer")
     checks.warns("agent_type_without_agent_id_warns", typed)
     checks.silent(
         "agent_id_silent",
@@ -141,9 +135,7 @@ def threshold_scenarios(checks: Checks, sandbox: Sandbox) -> None:
         sandbox.run(sandbox.sub_path, session="e"),
     )
     write_transcript(sandbox.main_path, [entry(100000)])
-    checks.silent(
-        "below_threshold", sandbox.run(sandbox.main_path, session="g")
-    )
+    checks.silent("below_threshold", sandbox.run(sandbox.main_path, session="g"))
     write_transcript(sandbox.main_path, [entry(150000)])
     checks.silent(
         "between_old_and_new_threshold_silent",
@@ -154,13 +146,9 @@ def threshold_scenarios(checks: Checks, sandbox: Sandbox) -> None:
 def step_scenarios(checks: Checks, sandbox: Sandbox) -> None:
     write_transcript(sandbox.main_path, [entry(OVER)])
     checks.warns("first_warning", sandbox.run(sandbox.main_path, session="h"))
-    checks.silent(
-        "not_again_same_size", sandbox.run(sandbox.main_path, session="h")
-    )
+    checks.silent("not_again_same_size", sandbox.run(sandbox.main_path, session="h"))
     write_transcript(sandbox.main_path, [entry(390000)])
-    checks.silent(
-        "not_again_before_step", sandbox.run(sandbox.main_path, session="h")
-    )
+    checks.silent("not_again_before_step", sandbox.run(sandbox.main_path, session="h"))
     write_transcript(sandbox.main_path, [entry(402000)])
     checks.warns(
         "again_after_step",
@@ -234,9 +222,7 @@ def transcript_scenarios(checks: Checks, sandbox: Sandbox) -> None:
     )
     bare = ["not json", json.dumps({"type": "user"}), "{}"]
     write_transcript(sandbox.main_path, bare)
-    checks.silent(
-        "no_usage_entry_silent", sandbox.run(sandbox.main_path, session="k")
-    )
+    checks.silent("no_usage_entry_silent", sandbox.run(sandbox.main_path, session="k"))
     usage = {"input_tokens": 1, "cache_read_input_tokens": 900000}
     huge = json.dumps(
         {
@@ -250,18 +236,12 @@ def transcript_scenarios(checks: Checks, sandbox: Sandbox) -> None:
         sandbox.run(sandbox.main_path, session="l"),
     )
     write_transcript(sandbox.main_path, [huge, entry(OVER)])
-    checks.warns(
-        "tail_finds_last_entry", sandbox.run(sandbox.main_path, session="m")
-    )
+    checks.warns("tail_finds_last_entry", sandbox.run(sandbox.main_path, session="m"))
 
 
 def failure_scenarios(checks: Checks, sandbox: Sandbox, tmp: Path) -> None:
-    checks.silent(
-        "missing_transcript", sandbox.run(tmp / "nope.jsonl", session="n")
-    )
-    checks.silent(
-        "garbage_payload", sandbox.run(sandbox.main_path, raw="not json")
-    )
+    checks.silent("missing_transcript", sandbox.run(tmp / "nope.jsonl", session="n"))
+    checks.silent("garbage_payload", sandbox.run(sandbox.main_path, raw="not json"))
     checks.silent("non_dict_payload", sandbox.run(sandbox.main_path, raw="[]"))
     checks.silent("no_transcript_path", sandbox.run(None, session="o"))
 
@@ -281,9 +261,7 @@ def main() -> int:
     for line in checks.failures:
         print("FAIL " + line)
     passed = checks.total - len(checks.failures)
-    print(
-        ("FAIL " if checks.failures else "PASS ") + f"{passed}/{checks.total}"
-    )
+    print(("FAIL " if checks.failures else "PASS ") + f"{passed}/{checks.total}")
     return 1 if checks.failures else 0
 
 

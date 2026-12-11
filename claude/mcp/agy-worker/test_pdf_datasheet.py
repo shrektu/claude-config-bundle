@@ -123,9 +123,7 @@ def test_datasheet_page_out_of_range_invalid_citation(
 ) -> None:
     pdf = tmp_path / "spec.pdf"
     make_pdf(pdf, 10)
-    monkeypatch.setenv(
-        "AGY_FAKE_STRUCTURED", datasheet_claims((1, "confirmed", [4]))
-    )
+    monkeypatch.setenv("AGY_FAKE_STRUCTURED", datasheet_claims((1, "confirmed", [4])))
 
     result = agy_worker.agy_datasheet_check(
         pdf_path=str(pdf),
@@ -134,9 +132,7 @@ def test_datasheet_page_out_of_range_invalid_citation(
         last_page=6,
     )
 
-    assert (
-        "INVALID CITATION\n#1 Claim one — cited PDF p. 4 but only 3" in result
-    )
+    assert "INVALID CITATION\n#1 Claim one — cited PDF p. 4 but only 3" in result
     assert "CONFIRMED\n(none)" in result
 
 
@@ -167,18 +163,14 @@ def test_datasheet_missing_verdict_ids(
     ) in result
 
 
-def test_datasheet_missing_or_non_pdf_input(
-    fake_agy: FakeAgy, tmp_path: Path
-) -> None:
+def test_datasheet_missing_or_non_pdf_input(fake_agy: FakeAgy, tmp_path: Path) -> None:
     text_file = tmp_path / "notes.pdf"
     text_file.write_text("not really a pdf")
 
     missing = agy_worker.agy_datasheet_check(
         pdf_path=str(tmp_path / "gone.pdf"), claims=["x"]
     )
-    wrong = agy_worker.agy_datasheet_check(
-        pdf_path=str(text_file), claims=["x"]
-    )
+    wrong = agy_worker.agy_datasheet_check(pdf_path=str(text_file), claims=["x"])
 
     assert missing.startswith("AGY-UNAVAILABLE: ")
     assert "does not exist" in missing
@@ -188,9 +180,7 @@ def test_datasheet_missing_or_non_pdf_input(
 
 
 def test_nul_in_pdf_path_unavailable(fake_agy: FakeAgy) -> None:
-    result = agy_worker.agy_datasheet_check(
-        pdf_path="spec\0.pdf", claims=["x"]
-    )
+    result = agy_worker.agy_datasheet_check(pdf_path="spec\0.pdf", claims=["x"])
 
     assert result.startswith("AGY-UNAVAILABLE: ")
     assert not fake_agy.ran()
@@ -208,9 +198,7 @@ def test_global_git_ignore_rules_do_not_hide_the_document(
     make_pdf(pdf, 3)
     monkeypatch.setenv("AGY_FAKE_STRUCTURED", json.dumps(DATASHEET_STRUCTURED))
 
-    result = agy_worker.agy_datasheet_check(
-        pdf_path=str(pdf), claims=DATASHEET_CLAIMS
-    )
+    result = agy_worker.agy_datasheet_check(pdf_path=str(pdf), claims=DATASHEET_CLAIMS)
 
     assert result.startswith("Argon datasheet check completed")
     assert "workspace=clean" in result
@@ -275,6 +263,4 @@ def test_datasheet_schema_on_argv_validates_a_sample_output(
 
     jsonschema.validate(DATASHEET_STRUCTURED, schema)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(
-            {"claims": [{"id": 1, "verdict": "maybe"}]}, schema
-        )
+        jsonschema.validate({"claims": [{"id": 1, "verdict": "maybe"}]}, schema)

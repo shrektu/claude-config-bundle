@@ -53,9 +53,7 @@ def validate_pdf(pdf_path: str) -> Path:
     return path
 
 
-def page_window(
-    pdf: Path, first_page: int | None, last_page: int | None
-) -> PageWindow:
+def page_window(pdf: Path, first_page: int | None, last_page: int | None) -> PageWindow:
     """Read the page count and resolve the requested page range."""
     info = run_tool(["pdfinfo", str(pdf)], {})
     match = PDF_PAGES_PATTERN.search(info)
@@ -76,9 +74,7 @@ def map_pages(pages: Sequence[int], window: PageWindow) -> list[int] | None:
     return [page + window.first - 1 for page in pages]
 
 
-def cut_pages(
-    pdf: Path, window: PageWindow, parts: Path, target: Path
-) -> None:
+def cut_pages(pdf: Path, window: PageWindow, parts: Path, target: Path) -> None:
     """Write the selected pages of a PDF to target."""
     parts.mkdir()
     pattern = str(parts / PART_NAME_TEMPLATE)

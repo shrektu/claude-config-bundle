@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 import json
 import os
-import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from transcripts import is_subagent_transcript
 
 AGENT_ID_KEY = "agent_id"
 TRANSCRIPT_KEY = "transcript_path"
 SESSION_KEY = "session_id"
 EVENT_KEY = "hook_event_name"
-SUBAGENT_DIR = "subagents"
-SUBAGENT_FILE_RE = re.compile(r"^agent-.+\.jsonl$")
 TAIL_BYTES = 512 * 1024
 DEFAULT_THRESHOLD = 250_000
 DEFAULT_STEP = 50_000
@@ -55,16 +54,6 @@ def read_limits() -> Limits:
     return Limits(
         int(os.environ.get("CONTEXT_GUARD_TOKENS", DEFAULT_THRESHOLD)),
         int(os.environ.get("CONTEXT_GUARD_STEP", DEFAULT_STEP)),
-    )
-
-
-def is_subagent_transcript(path: str) -> bool:
-    """Tell whether the transcript path belongs to a subagent."""
-    parts = [part for part in path.replace("\\", "/").split("/") if part]
-    return (
-        bool(parts)
-        and SUBAGENT_DIR in parts[:-1]
-        and bool(SUBAGENT_FILE_RE.match(parts[-1]))
     )
 
 
@@ -183,9 +172,7 @@ def is_main_session(payload: dict[str, object], transcript: str) -> bool:
     return not is_subagent_transcript(transcript)
 
 
-def due_warning(
-    state_file: Path, size: int, limits: Limits, event: str
-) -> str | None:
+def due_warning(state_file: Path, size: int, limits: Limits, event: str) -> str | None:
     """Return the warning JSON when this size is due, updating state."""
     if size < limits.threshold:
         save_last_warned(state_file, None)

@@ -110,9 +110,7 @@ def test_agy_plan_workspace_has_context_files(
     attachment = tmp_path / "mockup.txt"
     attachment.write_text("ATTACHMENT")
 
-    call_plan(
-        allowlisted_repo, scope=SCOPE, attachment_paths=[str(attachment)]
-    )
+    call_plan(allowlisted_repo, scope=SCOPE, attachment_paths=[str(attachment)])
 
     invocation = fake_agy.invocation()
     root = allowlisted_repo.resolve()
@@ -180,9 +178,7 @@ def test_agy_plan_rejects_missing_attachment(
     if kind == "directory":
         path.mkdir()
 
-    result = call_plan(
-        allowlisted_repo, scope=SCOPE, attachment_paths=[str(path)]
-    )
+    result = call_plan(allowlisted_repo, scope=SCOPE, attachment_paths=[str(path)])
 
     assert result.startswith("AGY-UNAVAILABLE: ")
     assert "is missing or not a regular file" in result

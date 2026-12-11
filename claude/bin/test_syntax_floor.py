@@ -14,9 +14,9 @@ REQUIRES_PYTHON_FLOOR = re.compile(r">=\s*3\.(\d+)")
 
 
 def floor_version() -> tuple[int, int]:
-    requirement = tomllib.loads((BIN / "pyproject.toml").read_text())[
-        "project"
-    ]["requires-python"]
+    requirement = tomllib.loads((BIN / "pyproject.toml").read_text())["project"][
+        "requires-python"
+    ]
     match = REQUIRES_PYTHON_FLOOR.search(requirement)
     assert match is not None
     return (3, int(match.group(1)))
@@ -36,9 +36,7 @@ def python_sources() -> list[Path]:
 
 def python_scripts() -> list[Path]:
     return [
-        path
-        for path in python_sources()
-        if PYTHON_SHEBANG.match(path.read_bytes())
+        path for path in python_sources() if PYTHON_SHEBANG.match(path.read_bytes())
     ]
 
 

@@ -12,22 +12,33 @@ import time
 from pathlib import Path
 from types import ModuleType
 
-hook = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "git-policy.py")
-ENV = {**os.environ,
-       "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
-       "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
-       "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
-       "GIT_TERMINAL_PROMPT": "0"}
+hook = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "git-policy.py")
+)
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+    "GIT_TERMINAL_PROMPT": "0",
+}
 ROCKET = "\U0001f680"
 CHECK = "✅"
 
 
-def git(
-    cwd: str, *args: str, check: bool = True
-) -> subprocess.CompletedProcess[str]:
-    done = subprocess.run(("git", *args), cwd=cwd, capture_output=True, text=True, env=ENV, timeout=30)
+def git(cwd: str, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        ("git", *args), cwd=cwd, capture_output=True, text=True, env=ENV, timeout=30
+    )
     if check and done.returncode != 0:
-        raise SystemExit(f"fixture setup failed: git {' '.join(args)} in {cwd}\n{done.stdout}\n{done.stderr}")
+        raise SystemExit(
+            f"fixture setup failed: git {' '.join(args)} in {cwd}\n{done.stdout}\n{done.stderr}"
+        )
     return done
 
 
@@ -57,9 +68,7 @@ def init_repo(path: str, branch: str) -> str:
     return path
 
 
-def conflicting_rebase(
-    path: str, branch: str, extra_args: tuple[str, ...] = ()
-) -> str:
+def conflicting_rebase(path: str, branch: str, extra_args: tuple[str, ...] = ()) -> str:
     """Leaves <path> mid-rebase of <branch> (conflict), so the state dir carries head-name."""
     init_repo(path, branch)
     git(path, "switch", "-q", "-c", "other")
@@ -141,13 +150,9 @@ def build(base):
     )
     git(dirs["hotfix_cfg_mirror"], "config", "remote.origin.mirror", "true")
     dirs["feature_y"] = init_repo(str(root / "feature_y"), "feature/y")
-    dirs["feature_matching"] = init_repo(
-        str(root / "feature_matching"), "feature/y"
-    )
+    dirs["feature_matching"] = init_repo(str(root / "feature_matching"), "feature/y")
     git(dirs["feature_matching"], "config", "push.default", "matching")
-    dirs["feature_force_cfg"] = init_repo(
-        str(root / "feature_force_cfg"), "feature/y"
-    )
+    dirs["feature_force_cfg"] = init_repo(str(root / "feature_force_cfg"), "feature/y")
     git(
         dirs["feature_force_cfg"],
         "config",
@@ -170,18 +175,33 @@ def build(base):
     git(dirs["work"], "config", "alias.publish", "push")
     dirs["detached"] = init_repo(os.path.join(base, "detached_repo"), "main")
     git(dirs["detached"], "switch", "-q", "--detach", "HEAD")
-    dirs["rebase_work"] = conflicting_rebase(os.path.join(base, "rebase_work"), "feature/x")
+    dirs["rebase_work"] = conflicting_rebase(
+        os.path.join(base, "rebase_work"), "feature/x"
+    )
     dirs["rebase_main"] = conflicting_rebase(os.path.join(base, "rebase_main"), "main")
-    dirs["apply_main"] = conflicting_rebase(os.path.join(base, "apply_main"), "main", ("--apply",))
+    dirs["apply_main"] = conflicting_rebase(
+        os.path.join(base, "apply_main"), "main", ("--apply",)
+    )
     apply_state = os.path.join(dirs["apply_main"], ".git", "rebase-apply")
     if not os.path.exists(os.path.join(apply_state, "head-name")):
-        shutil.rmtree(os.path.join(dirs["apply_main"], ".git", "rebase-merge"), ignore_errors=True)
+        shutil.rmtree(
+            os.path.join(dirs["apply_main"], ".git", "rebase-merge"), ignore_errors=True
+        )
         os.makedirs(apply_state, exist_ok=True)
         write(os.path.join(apply_state, "head-name"), "refs/heads/main\n")
     dirs["wt_release"] = os.path.join(base, "wt_release")
     git(dirs["main"], "worktree", "add", "-q", dirs["wt_release"], "release")
     dirs["wt_feat"] = os.path.join(base, "wt_feat")
-    git(dirs["main"], "worktree", "add", "-q", "-b", "feature/wt", dirs["wt_feat"], "main")
+    git(
+        dirs["main"],
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "feature/wt",
+        dirs["wt_feat"],
+        "main",
+    )
     dirs["plain"] = os.path.join(base, "plain")
     os.makedirs(dirs["plain"], exist_ok=True)
     return dirs
@@ -352,13 +372,13 @@ def cases(d):
         ("main", 'git notes add -m "note" HEAD'),
         ("main", "git notes remove HEAD"),
         ("main", 'git notes append -m "more" HEAD'),
-        ("main", 'bash -c \'git commit -m "Add a thing."\''),
+        ("main", "bash -c 'git commit -m \"Add a thing.\"'"),
         ("main", "sudo git reset HEAD~1"),
         ("main", 'git status && git commit -m "Add a thing."'),
         ("plain", f'cd {d["main"]} && git commit -m "Add a thing."'),
         ("plain", f'git -C {d["main"]} commit -m "Add a thing."'),
         ("work", f"git -C {d['main']} push origin main"),
-        ("work", f'cd {d["main"]} && git reset --keep HEAD~1'),
+        ("work", f"cd {d['main']} && git reset --keep HEAD~1"),
         ("wt_release", 'git commit -m "Add a thing."'),
         ("wt_release", "git reset --soft HEAD~1"),
         ("detached", 'git commit -m "Add a thing."'),
@@ -382,8 +402,11 @@ def cases(d):
         ("main", "git pull --ff-only origin main"),
         ("main", "git pull --rebase"),
         ("plain", f"git --git-dir={d['main']}/.git push origin main"),
-        ("plain", f"git --git-dir {d['main']}/.git commit -m \"Add a thing.\""),
-        ("plain", f"git --work-tree={d['main']} --git-dir={d['main']}/.git reset HEAD~1"),
+        ("plain", f'git --git-dir {d["main"]}/.git commit -m "Add a thing."'),
+        (
+            "plain",
+            f"git --work-tree={d['main']} --git-dir={d['main']}/.git reset HEAD~1",
+        ),
         ("work", f"git --git-dir={d['main']}/.git pull"),
         ("main", "git -c alias.publish=push publish origin main"),
         ("main", "git -c alias.nuke='reset --soft HEAD~1' nuke"),
@@ -391,15 +414,18 @@ def cases(d):
         ("main", "git publish origin main"),
         ("main", "git indirect origin main"),
         ("main", f"(cd {d['plain']} && pwd); git push origin main"),
-        ("main", f"(cd {d['work']} && git status); git commit -m \"Add a thing.\""),
+        ("main", f'(cd {d["work"]} && git status); git commit -m "Add a thing."'),
         ("plain", f"{{ cd {d['main']}; git push origin main; }}"),
-        ("work", f"(cd {d['main']} && git commit -m \"Add a thing.\")"),
+        ("work", f'(cd {d["main"]} && git commit -m "Add a thing.")'),
         ("work", 'git commit -m "Add a thing." -s'),
         ("work", 'git commit --signoff -m "Add a thing."'),
         ("work", 'git commit --no-signoff -s -m "Add a thing."'),
-        ("work", 'git commit --fixup HEAD~1 -s'),
+        ("work", "git commit --fixup HEAD~1 -s"),
         ("work", 'git commit -m "Add a thing." --trailer "Reviewed-by: Someone"'),
-        ("work", 'git commit -m "Add a thing." --trailer "Signed-off-by: Sebastian <s@x>"'),
+        (
+            "work",
+            'git commit -m "Add a thing." --trailer "Signed-off-by: Sebastian <s@x>"',
+        ),
         ("work", 'git commit -m "Add a thing. Signed-off-by: Sebastian"'),
         ("work", 'git commit -m "Add a very long message with eight words"'),
         ("work", 'git commit -m "Added a thing"'),
@@ -407,31 +433,58 @@ def cases(d):
         ("work", 'git commit -m "Adding a thing"'),
         ("work", 'git commit -m "Fixes the bug"'),
         ("work", 'git commit -m "Add a thing. Fix another."'),
-        ("work", 'git commit -m "One sentence." --trailer "Co-Authored-By: Claude <x@y>"'),
+        (
+            "work",
+            'git commit -m "One sentence." --trailer "Co-Authored-By: Claude <x@y>"',
+        ),
         ("work", 'git commit -m "One sentence." --trailer=Claude-Session:abc123'),
-        ("work", 'git commit -m "One sentence." --trailer "Generated with Claude Code"'),
+        (
+            "work",
+            'git commit -m "One sentence." --trailer "Generated with Claude Code"',
+        ),
         ("work", 'git commit --trailer "Co-Authored-By: Claude" -F /tmp/message.txt'),
-        ("plain", f'git --git-dir={d["main"]}/.git --work-tree={d["work"]} commit -m "One sentence."'),
-        ("work", f'git --work-tree={d["work"]} --git-dir={d["main"]}/.git push origin main'),
+        (
+            "plain",
+            f'git --git-dir={d["main"]}/.git --work-tree={d["work"]} commit -m "One sentence."',
+        ),
+        (
+            "work",
+            f"git --work-tree={d['work']} --git-dir={d['main']}/.git push origin main",
+        ),
         ("main", f'git --work-tree={d["work"]} commit -m "One sentence."'),
         ("main", "git -c alias.publish='-c color.ui=false push' publish origin main"),
         ("main", "git pub origin main"),
         ("work", f'(cd {d["main"]} && echo "$(git push origin main)")'),
-        ("work", f'(cd {d["main"]} && echo "$(git commit -m \"One sentence.\")")'),
-        ("work", f'(cd {d["main"]}; case x in x) git push origin main;; esac)'),
-        ("work", f'case x in x) (cd {d["main"]} && git push origin main);; esac'),
-        ("work", f'(cd {d["main"]}; case x in x) echo skip;; *) git push origin main;; esac)'),
+        ("work", f'(cd {d["main"]} && echo "$(git commit -m "One sentence.")")'),
+        ("work", f"(cd {d['main']}; case x in x) git push origin main;; esac)"),
+        ("work", f"case x in x) (cd {d['main']} && git push origin main);; esac"),
+        (
+            "work",
+            f"(cd {d['main']}; case x in x) echo skip;; *) git push origin main;; esac)",
+        ),
         ("main", "git pull --dry-run --no-dry-run"),
-        ("main", f'cat >"$(git push origin main)"; (cd {d["work"]} && echo "$(git status)")'),
-        ("main", f'(cd {d["work"]} && echo case); git push origin main'),
+        (
+            "main",
+            f'cat >"$(git push origin main)"; (cd {d["work"]} && echo "$(git status)")',
+        ),
+        ("main", f"(cd {d['work']} && echo case); git push origin main"),
         ("main", 'git tag "esac"'),
-        ("main", f'(cd {d["main"]} && cat <<EOF\n$(git push origin main)\nEOF\n)'),
-        ("work", f'(cd {d["main"]} && cat <<EOF\n$(git push origin main)\nEOF\n)'),
+        ("main", f"(cd {d['main']} && cat <<EOF\n$(git push origin main)\nEOF\n)"),
+        ("work", f"(cd {d['main']} && cat <<EOF\n$(git push origin main)\nEOF\n)"),
         ("work", f'cat >"$(git -C {d["main"]} push origin main)"'),
-        ("main", f'cat <<EOF\n$(cd {d["work"]})\n$(git push origin main)\nEOF'),
-        ("main", f'(cd {d["main"]}; if true; then case x in x) git push origin main;; esac; fi)'),
-        ("work", f'(cd {d["main"]}; if true; then case x in x) git push origin main;; esac; fi)'),
-        ("work", f'(cd {d["main"]}; while true; do case x in x) git push origin main;; esac; done)'),
+        ("main", f"cat <<EOF\n$(cd {d['work']})\n$(git push origin main)\nEOF"),
+        (
+            "main",
+            f"(cd {d['main']}; if true; then case x in x) git push origin main;; esac; fi)",
+        ),
+        (
+            "work",
+            f"(cd {d['main']}; if true; then case x in x) git push origin main;; esac; fi)",
+        ),
+        (
+            "work",
+            f"(cd {d['main']}; while true; do case x in x) git push origin main;; esac; done)",
+        ),
         ("main", "git tag __redir_0__"),
         ("main", "git tag __subst_0__"),
     ]
@@ -577,12 +630,18 @@ def cases(d):
         ("wt_feat", "git reset --soft HEAD~1"),
         ("plain", 'git commit -m "Add a thing."'),
         ("plain", "git reset --hard HEAD~1"),
-        ("plain", f'cd {os.path.join(d["plain"], "nope")} && git commit -m "Add a thing."'),
+        (
+            "plain",
+            f'cd {os.path.join(d["plain"], "nope")} && git commit -m "Add a thing."',
+        ),
         ("plain", "ls -la"),
         ("work", "git pull --rebase"),
         ("work", "git pull origin feature/x"),
-        ("plain", f"git --git-dir={d['work']}/.git commit -m \"One sentence.\""),
-        ("main", f"git --work-tree={d['work']} --git-dir={d['work']}/.git commit -m \"One sentence.\""),
+        ("plain", f'git --git-dir={d["work"]}/.git commit -m "One sentence."'),
+        (
+            "main",
+            f'git --work-tree={d["work"]} --git-dir={d["work"]}/.git commit -m "One sentence."',
+        ),
         ("plain", f"git --git-dir={d['main']}/.git status"),
         ("main", "git shellhack"),
         ("main", "git lg"),
@@ -590,8 +649,8 @@ def cases(d):
         ("work", "git publish origin feature/x"),
         ("main", "git unknown-subcommand --flag"),
         ("plain", f"(cd {d['main']} && git status); ls"),
-        ("work", f"(cd {d['plain']} && pwd); git commit -m \"One sentence.\""),
-        ("main", f"(cd {d['work']} && git commit -m \"One sentence.\")"),
+        ("work", f'(cd {d["plain"]} && pwd); git commit -m "One sentence."'),
+        ("main", f'(cd {d["work"]} && git commit -m "One sentence.")'),
         ("main", "git commit --short"),
         ("main", "git commit --porcelain"),
         ("main", "git commit --dry-run --long"),
@@ -600,52 +659,92 @@ def cases(d):
         ("main", "git tag -v v1.0"),
         ("main", "git replace -l abc"),
         ("main", "git replace --list"),
-        ("plain", f'git --git-dir={d["work"]}/.git --work-tree={d["main"]} commit -m "One sentence."'),
+        (
+            "plain",
+            f'git --git-dir={d["work"]}/.git --work-tree={d["main"]} commit -m "One sentence."',
+        ),
         ("work", f'git --work-tree={d["main"]} commit -m "One sentence."'),
-        ("work", f'git --work-tree={d["main"]} --git-dir={d["work"]}/.git push origin feature/x'),
+        (
+            "work",
+            f"git --work-tree={d['main']} --git-dir={d['work']}/.git push origin feature/x",
+        ),
         ("main", "git st --short"),
         ("main", "git -c alias.look='-c color.ui=false status' look"),
-        ("main", f'(cd {d["work"]} && echo "$(git commit -m \"One sentence.\")")'),
+        ("main", f'(cd {d["work"]} && echo "$(git commit -m "One sentence.")")'),
         ("main", f'x=$(cd {d["work"]} && git commit -m "One sentence.")'),
-        ("main", f'(cd {d["work"]}; case x in x) git commit -m "One sentence.";; esac)'),
-        ("main", f'case x in x) (cd {d["work"]} && git commit -m "One sentence.");; esac'),
+        (
+            "main",
+            f'(cd {d["work"]}; case x in x) git commit -m "One sentence.";; esac)',
+        ),
+        (
+            "main",
+            f'case x in x) (cd {d["work"]} && git commit -m "One sentence.");; esac',
+        ),
         ("work", 'case x in x) git commit -m "One sentence.";; esac'),
         ("work", f'(cd {d["plain"]} && echo "$(git push origin main)")'),
         ("main", "git pull --dry-run"),
         ("main", "git commit -z -m x"),
         ("main", 'git commit -z -m "Bad Co-Authored-By: Claude"'),
         ("main", "git commit --null"),
-        ("work", f'cat >"$(git commit -m \"One sentence.\")"; (cd {d["main"]} && echo "$(git status)")'),
-        ("main", f'cat >"$(cd {d["work"]} && git commit -m \"One sentence.\")"'),
-        ("main", f'(cd {d["work"]} && cat <<EOF\n$(git commit -m "One sentence.")\nEOF\n)'),
+        (
+            "work",
+            f'cat >"$(git commit -m "One sentence.")"; (cd {d["main"]} && echo "$(git status)")',
+        ),
+        ("main", f'cat >"$(cd {d["work"]} && git commit -m "One sentence.")"'),
+        (
+            "main",
+            f'(cd {d["work"]} && cat <<EOF\n$(git commit -m "One sentence.")\nEOF\n)',
+        ),
         ("main", f"(cd {d['work']} && cat <<'EOF'\n$(git push origin main)\nEOF\n)"),
         ("main", "cat <<'EOF'\n$(git push origin main)\nEOF"),
-        ("main", 'git commit -m esac --dry-run'),
-        ("main", 'echo case; git status'),
+        ("main", "git commit -m esac --dry-run"),
+        ("main", "echo case; git status"),
         ("work", f'(cd {d["work"]} && echo case); git commit -m "One sentence."'),
-        ("work", f'cat <<EOF\n$(cd {d["main"]})\n$(git commit -m "One sentence.")\nEOF'),
-        ("work", f'(cd {d["work"]}; if true; then case x in x) git push origin feature/x;; esac; fi)'),
-        ("work", f'(cd {d["plain"]}; if true; then case x in x) git commit -m "One sentence.";; esac; fi)'),
+        (
+            "work",
+            f'cat <<EOF\n$(cd {d["main"]})\n$(git commit -m "One sentence.")\nEOF',
+        ),
+        (
+            "work",
+            f"(cd {d['work']}; if true; then case x in x) git push origin feature/x;; esac; fi)",
+        ),
+        (
+            "work",
+            f'(cd {d["plain"]}; if true; then case x in x) git commit -m "One sentence.";; esac; fi)',
+        ),
         ("main", "echo __subst_0__"),
         ("main", "echo __redir_3__ && git status"),
     ]
     return deny, allow
 
 
-GARBAGE = ["", "not json", "null", "[]", "1", '{"tool_input":{"command":42}}',
-           '{"tool_name":"Bash","tool_input":null}',
-           '{"tool_name":"Edit","tool_input":{"command":"git commit -m x"}}',
-           '{"tool_name":"Bash","tool_input":{"command":null}}',
-           '{"tool_name":"Bash","tool_input":{"command":"echo \'oops}',
-           '{"tool_name":"Bash","cwd":42,"tool_input":{"command":"git log"}}',
-           '{"tool_name":"Bash","cwd":{},"tool_input":{"command":"git status --porcelain"}}',
-           json.dumps({"tool_name": "Bash", "tool_input": {"command": "$(" * 300}}),
-           json.dumps({"tool_name": "Bash", "tool_input": {"command": "cat <<EOF\n" + "x\n" * 3000}})]
+GARBAGE = [
+    "",
+    "not json",
+    "null",
+    "[]",
+    "1",
+    '{"tool_input":{"command":42}}',
+    '{"tool_name":"Bash","tool_input":null}',
+    '{"tool_name":"Edit","tool_input":{"command":"git commit -m x"}}',
+    '{"tool_name":"Bash","tool_input":{"command":null}}',
+    '{"tool_name":"Bash","tool_input":{"command":"echo \'oops}',
+    '{"tool_name":"Bash","cwd":42,"tool_input":{"command":"git log"}}',
+    '{"tool_name":"Bash","cwd":{},"tool_input":{"command":"git status --porcelain"}}',
+    json.dumps({"tool_name": "Bash", "tool_input": {"command": "$(" * 300}}),
+    json.dumps(
+        {"tool_name": "Bash", "tool_input": {"command": "cat <<EOF\n" + "x\n" * 3000}}
+    ),
+]
 
 
 def run(cmd, cwd):
-    payload = json.dumps({"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": cmd}})
-    done = subprocess.run(["python3", hook], input=payload, capture_output=True, text=True, timeout=30)
+    payload = json.dumps(
+        {"tool_name": "Bash", "cwd": cwd, "tool_input": {"command": cmd}}
+    )
+    done = subprocess.run(
+        ["python3", hook], input=payload, capture_output=True, text=True, timeout=30
+    )
     return done.returncode, done.stdout.strip(), done.stderr.strip()
 
 
@@ -672,18 +771,33 @@ def main():
             if not ok:
                 print(f"ALLOW FP   [{key}] {cmd!r} -> rc={rc} {out[:200]} {err[-160:]}")
         for raw in GARBAGE:
-            done = subprocess.run(["python3", hook], input=raw, capture_output=True, text=True, timeout=30)
+            done = subprocess.run(
+                ["python3", hook], input=raw, capture_output=True, text=True, timeout=30
+            )
             ok = done.returncode == 0 and not done.stderr and done.stdout == ""
             bad += not ok
             if not ok:
-                print(f"garbage {raw[:60]!r} -> rc={done.returncode} out={done.stdout[:60]!r} err={done.stderr[-160:]!r}")
+                print(
+                    f"garbage {raw[:60]!r} -> rc={done.returncode} out={done.stdout[:60]!r} err={done.stderr[-160:]!r}"
+                )
 
         spots = [
-            (dirs["work"], 'git commit -m "Add a thing." -s', ["Signed-off-by", "git commit -m 'Add a thing.'"]),
+            (
+                dirs["work"],
+                'git commit -m "Add a thing." -s',
+                ["Signed-off-by", "git commit -m 'Add a thing.'"],
+            ),
             (dirs["work"], 'git commit -m "A." -m "B."', ["ONE sentence", "2 `-m`"]),
-            (dirs["work"], 'git commit -m "Add a thing. Co-Authored-By: Claude"',
-             ["Co-Authored-By", "git commit -m 'Add a thing.'"]),
-            (dirs["main"], 'git commit -m "Add a thing."', ["not a work branch", "main", "feature/"]),
+            (
+                dirs["work"],
+                'git commit -m "Add a thing. Co-Authored-By: Claude"',
+                ["Co-Authored-By", "git commit -m 'Add a thing.'"],
+            ),
+            (
+                dirs["main"],
+                'git commit -m "Add a thing."',
+                ["not a work branch", "main", "feature/"],
+            ),
             (dirs["detached"], "git reset HEAD~1", ["detached"]),
             (
                 dirs["detached"],
@@ -722,16 +836,29 @@ def main():
                 ["hotfix/SW-2140-fix", "force"],
             ),
             (dirs["rebase_main"], "git rebase --continue", ["rebase", "main"]),
-            (dirs["main"], "git publish origin main", ["`git push`", "not a work branch"]),
+            (
+                dirs["main"],
+                "git publish origin main",
+                ["`git push`", "not a work branch"],
+            ),
             (dirs["main"], "git pull", ["`git pull`", "not a work branch"]),
-            (dirs["work"], 'git commit -m "One sentence." --trailer "Claude-Session: x"',
-             ["no trailers", "git commit -m 'One sentence.'"]),
-            (dirs["work"], 'git commit -m "Add a very long message with eight words"',
-             ["limit is 7", "git commit -m 'Add a very long message with eight'"]),
+            (
+                dirs["work"],
+                'git commit -m "One sentence." --trailer "Claude-Session: x"',
+                ["no trailers", "git commit -m 'One sentence.'"],
+            ),
+            (
+                dirs["work"],
+                'git commit -m "Add a very long message with eight words"',
+                ["limit is 7", "git commit -m 'Add a very long message with eight'"],
+            ),
             (dirs["work"], 'git commit -m "Added the parser"', ["imperative", "Added"]),
             (dirs["main"], "git pub origin main", ["`git push`", "not a work branch"]),
-            (dirs["work"], f'(cd {dirs["main"]} && echo "$(git push origin main)")',
-             ["`git push`", "main"]),
+            (
+                dirs["work"],
+                f'(cd {dirs["main"]} && echo "$(git push origin main)")',
+                ["`git push`", "main"],
+            ),
         ]
         for cwd, cmd, needles in spots:
             rc, out, err = run(cmd, cwd)
@@ -841,8 +968,10 @@ def main():
 
         unit_count = len(dangerous_units) + len(touches_units)
         total = len(deny) + len(allow) + len(GARBAGE) + len(spots) + unit_count
-        print(f"hook: {hook}\ndeny cases: {len(deny)}, allow cases: {len(allow)}, garbage: {len(GARBAGE)}, "
-              f"spot checks: {len(spots)}, slowest run: {slowest * 1000:.0f} ms, FAILURES: {bad}")
+        print(
+            f"hook: {hook}\ndeny cases: {len(deny)}, allow cases: {len(allow)}, garbage: {len(GARBAGE)}, "
+            f"spot checks: {len(spots)}, slowest run: {slowest * 1000:.0f} ms, FAILURES: {bad}"
+        )
         print(("FAIL " if bad else "PASS ") + f"{total - bad}/{total}")
         return 1 if bad else 0
 

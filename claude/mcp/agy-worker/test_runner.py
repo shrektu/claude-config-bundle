@@ -113,9 +113,7 @@ def test_quota_text_reports_quota_of_model(error: str) -> None:
     with pytest.raises(AgyUnavailableError) as raised:
         agy_runner.read_envelope(agy_run(stdout), PLAIN_JOB)
 
-    assert "quota of model gemini-4-argon-high looks exhausted" in (
-        raised.value.reason
-    )
+    assert "quota of model gemini-4-argon-high looks exhausted" in (raised.value.reason)
 
 
 def test_non_quota_error_is_not_reported_as_quota() -> None:
@@ -186,8 +184,7 @@ def test_plan_review_prompt_opens_with_the_no_commands_rule(
 
 def test_guarded_maps_runtime_error_to_unavailable_unit() -> None:
     assert agy_worker.guarded(raise_runtime_error) == (
-        "AGY-UNAVAILABLE: invalid argument: "
-        "Could not determine home directory."
+        "AGY-UNAVAILABLE: invalid argument: Could not determine home directory."
     )
 
 
@@ -452,9 +449,7 @@ def test_lock_is_released_after_a_run(
     assert fake_agy.ran()
 
 
-def test_prompt_too_large_refused(
-    fake_agy: FakeAgy, allowlisted_repo: Path
-) -> None:
+def test_prompt_too_large_refused(fake_agy: FakeAgy, allowlisted_repo: Path) -> None:
     result = agy_worker.agy_plan_review(
         what_changed="x" * 100_001,
         review_focus="x",

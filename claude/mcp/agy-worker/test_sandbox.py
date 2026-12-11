@@ -205,9 +205,7 @@ def test_dbus_proxy_missing_binary_is_sandbox_unavailable_unit(
     assert list(fake_agy.work_dir.iterdir()) == []
 
 
-@pytest.mark.parametrize(
-    "missing", ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"]
-)
+@pytest.mark.parametrize("missing", ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"])
 @pytest.mark.usefixtures("fake_agy")
 def test_dbus_proxy_unset_environment_is_sandbox_unavailable_unit(
     missing: str, monkeypatch: pytest.MonkeyPatch
@@ -215,9 +213,7 @@ def test_dbus_proxy_unset_environment_is_sandbox_unavailable_unit(
     monkeypatch.delenv(missing)
 
     with (
-        pytest.raises(
-            AgyUnavailableError, match=f"sandbox unavailable.*{missing}"
-        ),
+        pytest.raises(AgyUnavailableError, match=f"sandbox unavailable.*{missing}"),
         agy_runner.dbus_proxy(),
     ):
         pass
@@ -270,9 +266,7 @@ def test_missing_proxy_binary_blocks_the_tool_without_running_agy(
     assert list(fake_agy.work_dir.iterdir()) == []
 
 
-@pytest.mark.parametrize(
-    "missing", ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"]
-)
+@pytest.mark.parametrize("missing", ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"])
 def test_unset_bus_environment_blocks_the_tool_without_running_agy(
     missing: str,
     fake_agy: FakeAgy,
