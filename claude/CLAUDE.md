@@ -18,7 +18,8 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 
 ## Flow
 
-- New feature → skill `scalable-feature` (recon → plan, STOP for approval → implementation → logic review).
+- New feature → skill `scalable-feature` (recon, and when the repo has nothing for it, an existing library
+  or framework before own code → plan, STOP for approval → implementation → logic review).
 - Cleanup of one rule, module or hotspot → skill `refactor-slice`.
 - Before opening or updating any PR → skill `ship-pr`, in this order: development → Codex review and fixes
   in a loop until accepted → code-simplifier → aislop 100 (when aislop scores the changes) and no
