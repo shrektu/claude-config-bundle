@@ -7,8 +7,8 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 ## Commands
 
 - Tests: the repo's own command; before a PR only the tests the PR added and those whose logic it changed.
-- Slop: `aislop scan --changes --base <base>`, gate `aislop ci --changes --base <base>`, plus
-  `slop_extra.py check --changes --base <base>` (magic numbers, dynamic getattr); fixes only
+- Slop: `slop_extra.py check --changes --base <base>` (magic numbers, dynamic getattr), then
+  `aislop scan --changes --base <base>`, gate `aislop ci --changes --base <base>`; fixes only
   `aislop fix --safe`, never `-f` or `aislop agent`. `fix --safe` also formats with the repo's formatter
   config (ruff, Prettier), the same tools VS Code runs on save; keep that config in the repo. aislop hooks
   are global (settings.json).
@@ -23,10 +23,10 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
   or framework before own code → plan, STOP for approval → implementation → logic review).
 - Cleanup of one rule, module or hotspot → skill `refactor-slice`.
 - Before opening or updating any PR → skill `ship-pr`, in this order: development → Codex review and fixes
-  in a loop until accepted → code-simplifier → aislop 100 (when aislop scores the changes) and no
-  dupehound duplicates in or against the PR's changes (except a false positive confirmed with `dupehound
-  scan --explain` and described in the PR; `dupehound check` against the PR's target branch) → only then
-  open the PR.
+  in a loop until accepted → code-simplifier → slop_extra clean, then aislop 100 (when aislop scores the
+  changes) and no dupehound duplicates in or against the PR's changes (except a false positive confirmed
+  with `dupehound scan --explain` and described in the PR; `dupehound check` against the PR's target
+  branch) → only then open the PR.
 - Understanding a repo → skill `domain-map`; read `docs/DOMAIN_MAP.md` and `docs/ARCHITECTURE.md` before
   planning, never copy them here.
 - Jira ticket → `atlassian` first; PR text → `pr-description`; branches and commits → `commit`.

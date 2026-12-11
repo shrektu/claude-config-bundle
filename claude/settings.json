@@ -112,15 +112,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook claude",
-            "timeout": 90,
-            "statusMessage": "aislop"
-          },
-          {
-            "type": "command",
             "command": "python3 __HOME__/.claude/bin/slop_extra.py hook",
             "timeout": 30,
             "statusMessage": "slop-extra"
+          },
+          {
+            "type": "command",
+            "command": "AISLOP_NO_TELEMETRY=1 __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/bin/node __HOME__/.local/share/fnm/node-versions/v24.14.1/installation/lib/node_modules/aislop/dist/cli.js hook claude",
+            "timeout": 90,
+            "statusMessage": "aislop"
           }
         ]
       }
