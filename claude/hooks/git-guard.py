@@ -2,13 +2,12 @@
 """PreToolUse(Bash) hook: denies git commands that discard or overwrite work."""
 import json
 import re
-import shlex
 import sys
+
+import shell_lexer
 
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
 KEYWORDS = {"if", "then", "elif", "else", "fi", "while", "until", "do", "done", "case", "esac", "!", "function"}
-PUNCTUATION = set("();|&")
-MULTI_CHAR = {"&&", "||", ";;", "|&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"env", "command", "builtin", "exec", "sudo", "doas", "nice", "ionice", "time", "nohup",
             "xargs", "timeout", "stdbuf", "chronic", "unbuffer", "watch"}
@@ -18,10 +17,6 @@ GIT_GLOBAL_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace
 VALUE_SHORT_OPTS = {"checkout": "bB", "switch": "cC", "restore": "s", "clean": "e", "push": "o", "stash": "m"}
 STASH_READ_ONLY = {"list", "show", "create"}
 PLACEHOLDER = "__subst__"
-NEWLINE_MARK = ""
-WORD_END = set(" \t\n;|&()<>")
-REDIRECT_OP = re.compile(r"(\d*)(&>>|&>|>>|>&|<&|>\||<<<|>|<)")
-HEREDOC_FD = re.compile(r"\d+<<(?!<)")
 MAX_DEPTH = 12
 HINT = " If a revert or cleanup is really needed, STOP and report it to the orchestrator/user instead."
 
@@ -37,124 +32,9 @@ def deny(reason):
     sys.exit(0)
 
 
-def matching_paren(text, start):
-    depth, j, n = 1, start, len(text)
-    while j < n:
-        c = text[j]
-        if c == "\\":
-            j += 2
-            continue
-        if c == "'":
-            k = text.find("'", j + 1)
-            j = n if k < 0 else k + 1
-            continue
-        if c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if not depth:
-                return j
-        j += 1
-    return n
-
-
-def substitutions_in(text):
-    """$(...) and `...` bodies in text whose quotes are literal (expandable heredoc bodies)."""
-    found, i, n = [], 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == "\\":
-            i += 2
-        elif text.startswith("$(", i):
-            j = matching_paren(text, i + 2)
-            found.append(text[i + 2:j])
-            i = j + 1
-        elif c == "`":
-            j = i + 1
-            while j < n and text[j] != "`":
-                j += 2 if text[j] == "\\" else 1
-            found.append(text[i + 1:j].replace("\\`", "`"))
-            i = j + 1
-        else:
-            i += 1
-    return found
-
-
-class Scanner:
+class Scanner(shell_lexer.Scanner):
     """Splits a bash command into its outer text (quotes kept, comments/redirects/heredocs removed,
     substitutions replaced by a placeholder) and the inner commands of every substitution."""
-
-    def __init__(self, text):
-        self.t = text
-        self.n = len(text)
-        self.i = 0
-        self.out = []
-        self.inner = []
-        self.heredocs = []
-
-    def at_word_start(self):
-        return self.i == 0 or self.t[self.i - 1] in WORD_END
-
-    def run(self):
-        t = self.t
-        while self.i < self.n:
-            c = t[self.i]
-            if c == "\\":
-                self.out.append(t[self.i:self.i + 2])
-                self.i += 2
-            elif c == "'":
-                j = t.find("'", self.i + 1)
-                j = self.n if j < 0 else j
-                self.out.append(t[self.i:j + 1].replace("\n", NEWLINE_MARK))
-                self.i = j + 1
-            elif c == '"':
-                self.double_quoted()
-            elif c == "`":
-                self.backtick()
-            elif t.startswith("$(", self.i):
-                self.paren_subst(self.i + 2)
-            elif c in "<>" and t.startswith("(", self.i + 1):
-                self.paren_subst(self.i + 2)
-            elif t.startswith("<<", self.i) and not t.startswith("<<<", self.i):
-                self.heredoc_operator()
-            elif c.isdigit() and self.at_word_start() and HEREDOC_FD.match(t, self.i):
-                self.i = HEREDOC_FD.match(t, self.i).end() - 2
-                self.heredoc_operator()
-            elif (c in "<>&" or (c.isdigit() and self.at_word_start())) and self.redirect():
-                pass
-            elif c == "#" and self.at_word_start():
-                j = t.find("\n", self.i)
-                self.i = self.n if j < 0 else j
-            elif c == "\n":
-                self.out.append("\n")
-                self.i += 1
-                if self.heredocs:
-                    self.consume_heredocs()
-            else:
-                self.out.append(c)
-                self.i += 1
-        return self
-
-    def double_quoted(self):
-        t = self.t
-        self.out.append('"')
-        self.i += 1
-        while self.i < self.n:
-            c = t[self.i]
-            if c == "\\":
-                self.out.append(t[self.i:self.i + 2])
-                self.i += 2
-            elif c == '"':
-                self.out.append('"')
-                self.i += 1
-                return
-            elif c == "`":
-                self.backtick()
-            elif t.startswith("$(", self.i):
-                self.paren_subst(self.i + 2)
-            else:
-                self.out.append(NEWLINE_MARK if c == "\n" else c)
-                self.i += 1
 
     def backtick(self):
         t = self.t
@@ -166,29 +46,13 @@ class Scanner:
         self.i = min(j + 1, self.n)
 
     def paren_subst(self, start):
-        j = matching_paren(self.t, start)
+        j = shell_lexer.matching_paren(self.t, start)
         self.inner.append(self.t[start:j])
         self.out.append(PLACEHOLDER)
         self.i = min(j + 1, self.n)
 
-    def read_word(self):
-        t = self.t
-        start = self.i
-        while self.i < self.n and t[self.i] not in WORD_END:
-            c = t[self.i]
-            if c == "\\":
-                self.i += 2
-            elif c in "'\"`":
-                k = t.find(c, self.i + 1)
-                self.i = self.n if k < 0 else k + 1
-            elif t.startswith("$(", self.i):
-                self.i = matching_paren(t, self.i + 2) + 1
-            else:
-                self.i += 1
-        return t[start:self.i]
-
     def redirect(self):
-        m = REDIRECT_OP.match(self.t, self.i)
+        m = shell_lexer.REDIRECT_OP.match(self.t, self.i)
         if not m:
             return False
         self.i = m.end()
@@ -226,25 +90,8 @@ class Scanner:
                     break
                 body.append(line)
             if not literal and body:
-                self.inner.extend(substitutions_in("\n".join(body)))
+                self.inner.extend(shell_lexer.substitutions_in("\n".join(body)))
         self.heredocs = []
-
-
-def tokenize(line):
-    try:
-        lexer = shlex.shlex(line, posix=True, punctuation_chars="();|&")
-        lexer.whitespace_split = True
-        lexer.commenters = ""
-        tokens = list(lexer)
-    except ValueError:
-        tokens = [t for t in re.split(r"([ \t]+|&&|\|\||[;|()&])", line) if t and not t.isspace()]
-    split = []
-    for tok in tokens:
-        if len(tok) > 1 and tok not in MULTI_CHAR and set(tok) <= PUNCTUATION:
-            split.extend(tok)
-        else:
-            split.append(tok)
-    return split
 
 
 def segments(tokens):
@@ -260,16 +107,12 @@ def segments(tokens):
         yield current
 
 
-def basename(tok):
-    return tok.rsplit("/", 1)[-1]
-
-
 def git_calls(command, depth=0):
     if depth > MAX_DEPTH:
         return
-    scanner = Scanner(command.replace(NEWLINE_MARK, "\n")).run()
+    scanner = Scanner(command.replace(shell_lexer.NEWLINE_MARK, "\n")).run()
     for line in "".join(scanner.out).replace("\\\n", " ").split("\n"):
-        for seg in segments(tokenize(line)):
+        for seg in segments(shell_lexer.tokenize(line)):
             yield from analyze(seg, depth)
     for inner in scanner.inner:
         yield from git_calls(inner, depth + 1)
@@ -281,10 +124,10 @@ def analyze(tokens, depth):
         i += 1
     if i >= len(tokens):
         return
-    prog = basename(tokens[i])
+    prog = shell_lexer.basename(tokens[i])
     if prog in WRAPPERS:
         for k in range(i + 1, len(tokens)):
-            if basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
+            if shell_lexer.basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
                 yield from analyze(tokens[k:], depth)
                 return
         return
@@ -347,16 +190,6 @@ def parse(sub, args):
     return events, positional
 
 
-def toggled(events, on, off):
-    state = False
-    for ev in events:
-        if ev in on:
-            state = True
-        elif ev in off:
-            state = False
-    return state
-
-
 def verdict(sub, args):
     events, positional = parse(sub, args)
     if sub == "checkout":
@@ -368,12 +201,12 @@ def verdict(sub, args):
     if sub == "switch":
         if "-C" in events or "--force-create" in events:
             return "`git switch -C/--force-create` resets an existing branch; use `-c`."
-        if toggled(events, {"-f", "--force", "--discard-changes"}, {"--no-force", "--no-discard-changes"}):
+        if shell_lexer.toggled(events, {"-f", "--force", "--discard-changes"}, {"--no-force", "--no-discard-changes"}):
             return "`git switch --force/--discard-changes` throws away local changes."
         return None
     if sub == "restore":
-        staged = toggled(events, {"-S", "--staged"}, {"--no-staged"})
-        worktree = toggled(events, {"-W", "--worktree"}, {"--no-worktree"})
+        staged = shell_lexer.toggled(events, {"-S", "--staged"}, {"--no-staged"})
+        worktree = shell_lexer.toggled(events, {"-W", "--worktree"}, {"--no-worktree"})
         if staged and not worktree:
             return None
         return "`git restore` overwrites working-tree files."
@@ -387,11 +220,11 @@ def verdict(sub, args):
             return "`git reset --hard/--merge/--keep` destroys uncommitted work."
         return None
     if sub == "clean":
-        if toggled(events, {"-n", "--dry-run"}, {"--no-dry-run"}):
+        if shell_lexer.toggled(events, {"-n", "--dry-run"}, {"--no-dry-run"}):
             return None
         return "`git clean` deletes untracked files."
     if sub == "push":
-        if toggled(events, {"-f", "--force"}, {"--no-force"}):
+        if shell_lexer.toggled(events, {"-f", "--force"}, {"--no-force"}):
             return "`git push --force` disables every safety check, including `--force-with-lease`; use `--force-with-lease` alone."
         return None
     return None

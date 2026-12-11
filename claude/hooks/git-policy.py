@@ -11,10 +11,10 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+import shell_lexer
+
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
 KEYWORDS = {"if", "then", "elif", "else", "fi", "while", "until", "do", "done", "case", "esac", "!", "function"}
-PUNCTUATION = set("();|&")
-MULTI_CHAR = {"&&", "||", ";;", "|&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"env", "command", "builtin", "exec", "sudo", "doas", "nice", "ionice", "time", "nohup",
             "xargs", "timeout", "stdbuf", "chronic", "unbuffer", "watch"}
@@ -25,10 +25,6 @@ SUBST_FORMAT = "__subst_%d__"
 REDIRECT_FORMAT = "__redir_%d__"
 PLACEHOLDER_RE = re.compile(r"__(?:subst|redir)_(\d+)__")
 REDIRECT_TOKEN_RE = re.compile(r"^__redir_\d+__$")
-NEWLINE_MARK = ""
-WORD_END = set(" \t\n;|&()<>")
-REDIRECT_OP = re.compile(r"(\d*)(&>>|&>|>>|>&|<&|>\||<<<|>|<)")
-HEREDOC_FD = re.compile(r"\d+<<(?!<)")
 MAX_DEPTH = 12
 CD_OPTS = {"-L", "-P", "-e", "-@", "--"}
 CASE_KEYWORD = "case"
@@ -231,123 +227,12 @@ def deny(reason):
     sys.exit(0)
 
 
-def matching_paren(text, start):
-    depth, j, n = 1, start, len(text)
-    while j < n:
-        c = text[j]
-        if c == "\\":
-            j += 2
-            continue
-        if c == "'":
-            k = text.find("'", j + 1)
-            j = n if k < 0 else k + 1
-            continue
-        if c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if not depth:
-                return j
-        j += 1
-    return n
-
-
-def substitutions_in(text):
-    found, i, n = [], 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == "\\":
-            i += 2
-        elif text.startswith("$(", i):
-            j = matching_paren(text, i + 2)
-            found.append(text[i + 2:j])
-            i = j + 1
-        elif c == "`":
-            j = i + 1
-            while j < n and text[j] != "`":
-                j += 2 if text[j] == "\\" else 1
-            found.append(text[i + 1:j].replace("\\`", "`"))
-            i = j + 1
-        else:
-            i += 1
-    return found
-
-
-class Scanner:
+class Scanner(shell_lexer.Scanner):
     """Splits a bash command into outer text (quotes kept, redirects/heredocs removed) and substitution bodies."""
 
     def __init__(self, text):
-        self.t = text
-        self.n = len(text)
-        self.i = 0
-        self.out = []
-        self.inner = []
+        super().__init__(text)
         self.marks = set()
-        self.heredocs = []
-
-    def at_word_start(self):
-        return self.i == 0 or self.t[self.i - 1] in WORD_END
-
-    def run(self):
-        t = self.t
-        while self.i < self.n:
-            c = t[self.i]
-            if c == "\\":
-                self.out.append(t[self.i:self.i + 2])
-                self.i += 2
-            elif c == "'":
-                j = t.find("'", self.i + 1)
-                j = self.n if j < 0 else j
-                self.out.append(t[self.i:j + 1].replace("\n", NEWLINE_MARK))
-                self.i = j + 1
-            elif c == '"':
-                self.double_quoted()
-            elif c == "`":
-                self.backtick()
-            elif t.startswith("$(", self.i):
-                self.paren_subst(self.i + 2)
-            elif c in "<>" and t.startswith("(", self.i + 1):
-                self.paren_subst(self.i + 2)
-            elif t.startswith("<<", self.i) and not t.startswith("<<<", self.i):
-                self.heredoc_operator()
-            elif c.isdigit() and self.at_word_start() and HEREDOC_FD.match(t, self.i):
-                self.i = HEREDOC_FD.match(t, self.i).end() - 2
-                self.heredoc_operator()
-            elif (c in "<>&" or (c.isdigit() and self.at_word_start())) and self.redirect():
-                pass
-            elif c == "#" and self.at_word_start():
-                j = t.find("\n", self.i)
-                self.i = self.n if j < 0 else j
-            elif c == "\n":
-                self.out.append("\n")
-                self.i += 1
-                if self.heredocs:
-                    self.consume_heredocs()
-            else:
-                self.out.append(c)
-                self.i += 1
-        return self
-
-    def double_quoted(self):
-        t = self.t
-        self.out.append('"')
-        self.i += 1
-        while self.i < self.n:
-            c = t[self.i]
-            if c == "\\":
-                self.out.append(t[self.i:self.i + 2])
-                self.i += 2
-            elif c == '"':
-                self.out.append('"')
-                self.i += 1
-                return
-            elif c == "`":
-                self.backtick()
-            elif t.startswith("$(", self.i):
-                self.paren_subst(self.i + 2)
-            else:
-                self.out.append(NEWLINE_MARK if c == "\n" else c)
-                self.i += 1
 
     def mark_for(self, body, template):
         self.inner.append(body)
@@ -367,28 +252,12 @@ class Scanner:
         self.i = min(j + 1, self.n)
 
     def paren_subst(self, start):
-        j = matching_paren(self.t, start)
+        j = shell_lexer.matching_paren(self.t, start)
         self.emit(self.t[start:j], SUBST_FORMAT)
         self.i = min(j + 1, self.n)
 
-    def read_word(self):
-        t = self.t
-        start = self.i
-        while self.i < self.n and t[self.i] not in WORD_END:
-            c = t[self.i]
-            if c == "\\":
-                self.i += 2
-            elif c in "'\"`":
-                k = t.find(c, self.i + 1)
-                self.i = self.n if k < 0 else k + 1
-            elif t.startswith("$(", self.i):
-                self.i = matching_paren(t, self.i + 2) + 1
-            else:
-                self.i += 1
-        return t[start:self.i]
-
     def redirect(self):
-        m = REDIRECT_OP.match(self.t, self.i)
+        m = shell_lexer.REDIRECT_OP.match(self.t, self.i)
         if not m:
             return False
         self.i = m.end()
@@ -430,31 +299,10 @@ class Scanner:
                 body.append(line)
             if not literal and body:
                 marks = [self.mark_for(found, REDIRECT_FORMAT)
-                         for found in substitutions_in("\n".join(body))]
+                         for found in shell_lexer.substitutions_in("\n".join(body))]
                 if marks:
                     self.out[slot] = " " + " ".join(marks) + " "
         self.heredocs = []
-
-
-def tokenize(line):
-    try:
-        lexer = shlex.shlex(line, posix=True, punctuation_chars="();|&")
-        lexer.whitespace_split = True
-        lexer.commenters = ""
-        tokens = list(lexer)
-    except ValueError:
-        tokens = [t for t in re.split(r"([ \t]+|&&|\|\||[;|()&])", line) if t and not t.isspace()]
-    split = []
-    for tok in tokens:
-        if len(tok) > 1 and tok not in MULTI_CHAR and set(tok) <= PUNCTUATION:
-            split.extend(tok)
-        else:
-            split.append(tok)
-    return split
-
-
-def basename(tok):
-    return tok.rsplit("/", 1)[-1]
 
 
 def resolve(directory, value):
@@ -520,11 +368,11 @@ def scan(command, cwd, depth=0):
     calls = []
     if depth > MAX_DEPTH:
         return calls
-    scanner = Scanner(command.replace(NEWLINE_MARK, "\n")).run()
+    scanner = Scanner(command.replace(shell_lexer.NEWLINE_MARK, "\n")).run()
     state = DirState(cwd)
     substitutions = Substitutions(scanner)
     for line in "".join(scanner.out).replace("\\\n", " ").split("\n"):
-        calls.extend(walk(tokenize(line), state, depth, substitutions))
+        calls.extend(walk(shell_lexer.tokenize(line), state, depth, substitutions))
     for body in substitutions.unconsumed():
         calls.extend(scan(body, state.cwd, depth + 1))
     return calls
@@ -580,12 +428,12 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
         i += 1
     if i >= len(tokens):
         return [], cwd
-    prog = basename(tokens[i])
+    prog = shell_lexer.basename(tokens[i])
     if prog == "cd":
         return [], cd_target(tokens[i + 1:], cwd)
     if prog in WRAPPERS:
         for k in range(i + 1, len(tokens)):
-            if basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
+            if shell_lexer.basename(tokens[k]) in SHELLS | {"git", "eval"} and not tokens[k].startswith("-"):
                 found, _ = analyze(tokens[k:], cwd, depth, inline, alias_depth)
                 return found, cwd
         return [], cwd
@@ -631,7 +479,7 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
         if expansion:
             if expansion.lstrip().startswith(SHELL_ALIAS_MARK):
                 return [], cwd
-            words = tokenize(expansion)
+            words = shell_lexer.tokenize(expansion)
             if words and alias_depth < MAX_ALIAS_DEPTH:
                 expanded = [tokens[i], *tokens[i + 1:j], *words, *tokens[j + 1:]]
                 found, _ = analyze(expanded, cwd, depth, aliases, alias_depth + 1)
@@ -711,20 +559,10 @@ def parse(sub, args):
     return Parsed(tuple(events), tuple(positional), tuple(values))
 
 
-def toggled(events, on, off):
-    state = False
-    for ev in events:
-        if ev in on:
-            state = True
-        elif ev in off:
-            state = False
-    return state
-
-
 def commit_is_dry_run(parsed):
     if parsed.has(*COMMIT_DRY_RUN_EVENTS):
         return True
-    return toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"})
+    return shell_lexer.toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"})
 
 
 def mutates(sub, parsed):
@@ -745,11 +583,11 @@ def mutates(sub, parsed):
     if sub == "reset":
         return "moves"
     if sub == "pull":
-        if toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"}):
+        if shell_lexer.toggled(parsed.events, {"--dry-run"}, {"--no-dry-run"}):
             return None
         return "fast-forwards or merges into"
     if sub == "push":
-        if toggled(parsed.events, {"-n", "--dry-run"}, {"--no-dry-run"}):
+        if shell_lexer.toggled(parsed.events, {"-n", "--dry-run"}, {"--no-dry-run"}):
             return None
         return "publishes"
     if sub == "tag":
@@ -1097,7 +935,7 @@ def has_emoji(text):
 
 
 def clean_message(message):
-    first = message.replace(NEWLINE_MARK, "\n").split("\n", 1)[0]
+    first = message.replace(shell_lexer.NEWLINE_MARK, "\n").split("\n", 1)[0]
     for trailer in FORBIDDEN_TRAILERS:
         cut = first.lower().find(trailer.lower())
         if cut >= 0:
@@ -1137,7 +975,7 @@ def first_word_is_not_imperative(text):
 
 
 def message_verdict(text, fix):
-    if "\n" in text or NEWLINE_MARK in text:
+    if "\n" in text or shell_lexer.NEWLINE_MARK in text:
         return f"the commit message is ONE sentence with no body, but this one contains a newline. Use: {fix}"
     for trailer in FORBIDDEN_TRAILERS:
         if trailer.lower() in text.lower():
@@ -1162,7 +1000,7 @@ def commit_verdict(call, parsed):
     message_count = parsed.count(*MESSAGE_EVENTS)
     message = messages[0] if messages else None
     fix = suggest_commit(call.sub, call.args, message)
-    if toggled(parsed.events, SIGNOFF_EVENTS, NO_SIGNOFF_EVENTS):
+    if shell_lexer.toggled(parsed.events, SIGNOFF_EVENTS, NO_SIGNOFF_EVENTS):
         return f"commits carry no `Signed-off-by`: drop `-s`/`--signoff`. Use: {fix}"
     if parsed.values_of(*TRAILER_EVENTS) or parsed.has(*TRAILER_EVENTS):
         return f"commits carry no trailers: drop `--trailer`. Use: {fix}"
