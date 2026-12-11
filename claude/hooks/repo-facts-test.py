@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Regression matrix for bin/repo-facts (pass another path as argv[1])."""
 
-import json, os, subprocess, sys, tempfile, time
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 script = (

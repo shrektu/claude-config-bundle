@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Regression matrix for codex-gate.py (the sibling file by default; pass another path as argv[1])."""
 
-import json, subprocess, os, sys
+import json
+import os
+import subprocess
+import sys
 from typing import Any
 
 hook = (

@@ -143,30 +143,49 @@ def threshold_scenarios(checks: Checks, sandbox: Sandbox) -> None:
     )
 
 
+def _run_progression(
+    checks: Checks,
+    sandbox: Sandbox,
+    session: str,
+    steps: list[tuple[int | None, str, bool, str | None]],
+) -> None:
+    for tokens, label, should_warn, kilo in steps:
+        if tokens is not None:
+            write_transcript(sandbox.main_path, [entry(tokens)])
+        result = sandbox.run(sandbox.main_path, session=session)
+        if should_warn:
+            if kilo is not None:
+                checks.warns(label, result, kilo=kilo)
+            else:
+                checks.warns(label, result)
+        else:
+            checks.silent(label, result)
+
+
 def step_scenarios(checks: Checks, sandbox: Sandbox) -> None:
-    write_transcript(sandbox.main_path, [entry(OVER)])
-    checks.warns("first_warning", sandbox.run(sandbox.main_path, session="h"))
-    checks.silent("not_again_same_size", sandbox.run(sandbox.main_path, session="h"))
-    write_transcript(sandbox.main_path, [entry(390000)])
-    checks.silent("not_again_before_step", sandbox.run(sandbox.main_path, session="h"))
-    write_transcript(sandbox.main_path, [entry(402000)])
-    checks.warns(
-        "again_after_step",
-        sandbox.run(sandbox.main_path, session="h"),
-        kilo="404",
+    _run_progression(
+        checks,
+        sandbox,
+        "h",
+        [
+            (OVER, "first_warning", True, None),
+            (None, "not_again_same_size", False, None),
+            (390000, "not_again_before_step", False, None),
+            (402000, "again_after_step", True, "404"),
+        ],
     )
 
 
 def compact_scenarios(checks: Checks, sandbox: Sandbox) -> None:
-    write_transcript(sandbox.main_path, [entry(OVER)])
-    checks.warns("compact_first", sandbox.run(sandbox.main_path, session="i"))
-    write_transcript(sandbox.main_path, [entry(100000)])
-    checks.silent("compact_drop", sandbox.run(sandbox.main_path, session="i"))
-    write_transcript(sandbox.main_path, [entry(310000)])
-    checks.warns(
-        "reset_after_compact",
-        sandbox.run(sandbox.main_path, session="i"),
-        kilo="312",
+    _run_progression(
+        checks,
+        sandbox,
+        "i",
+        [
+            (OVER, "compact_first", True, None),
+            (100000, "compact_drop", False, None),
+            (310000, "reset_after_compact", True, "312"),
+        ],
     )
 
 

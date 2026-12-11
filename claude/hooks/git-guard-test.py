@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Regression matrix for git-guard.py (the sibling file by default; pass another path as argv[1])."""
 
-import json, subprocess, os, time, sys
+import json
+import os
+import subprocess
+import sys
+import time
 
 hook = (
     sys.argv[1]
