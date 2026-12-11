@@ -20,8 +20,11 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 
 - New feature → skill `scalable-feature` (recon → plan, STOP for approval → implementation → logic review).
 - Cleanup of one rule, module or hotspot → skill `refactor-slice`.
-- Before opening or updating any PR → skill `ship-pr` (aislop, dupehound, logic review, code-simplifier,
-  tests, gate, PR description).
+- Before opening or updating any PR → skill `ship-pr`, in this order: development → Codex review and fixes
+  in a loop until accepted → code-simplifier → aislop 100 (when aislop scores the changes) and no
+  dupehound duplicates in or against the PR's changes (except a false positive confirmed with `dupehound
+  scan --explain` and described in the PR; `dupehound check` against the PR's target branch) → only then
+  open the PR.
 - Understanding a repo → skill `domain-map`; read `docs/DOMAIN_MAP.md` and `docs/ARCHITECTURE.md` before
   planning, never copy them here.
 - Jira ticket → `atlassian` first; PR text → `pr-description`; branches and commits → `commit`.

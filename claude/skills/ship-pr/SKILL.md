@@ -1,18 +1,19 @@
 ---
 name: ship-pr
-description: "Zamyka pracę przed PR: aislop, dupehound, review logiki, code-simplifier, testy, bramka CI. Użyj zawsze przed otwarciem lub aktualizacją pull requesta."
+description: "Zamyka pracę przed PR w ustalonej kolejności: pętla review Codexa, code-simplifier, testy, aislop 100 i brak nowych duplikatów na zmianach PR, dopiero potem PR. Użyj zawsze przed otwarciem lub aktualizacją pull requesta."
 ---
 
 # Ship PR
 
 Wykonaj po kolei na zmianach względem gałęzi bazowej. Nie pomijaj kroków.
 
-1. **aislop:** `npx aislop scan --changes --base <baza>`. Najpierw `npx aislop fix --safe --changes --base <baza>`, resztę popraw ręcznie lub uzasadnij inline (`aislop-ignore-next-line <reguła> -- powód`, tylko gdy naprawdę uzasadnione).
-2. **dupehound:** `dupehound check --diff <baza> .`. Każdy znaleziony duplikat: użyj istniejącej implementacji zamiast nowej. Jeśli to fałszywy alarm, sprawdź przez `--explain` i opisz w PR.
-3. **Review logiki:** przejdź Fazę 4 ze skilla scalable-feature (duplikacja, warstwa, granice, złożoność, skalowalność) na całym diffie.
-4. **code-simplifier:** uruchom agenta code-simplifier z pluginu na plikach zmienionych w tym PR. Przejrzyj jego zmiany; odrzuć te, które zmieniają zachowanie albo wychodzą poza zakres PR.
-5. **Testy:** uruchom tylko testy dodane przez ten PR i te, w których obrębie PR zmienił logikę; nie cały zestaw. Wszystkie zielone.
-6. **Bramka:** `npx aislop ci --changes --base <baza>` musi przejść.
-7. **Opis PR:** co i dlaczego; co reużyto (plik:linia); nowe zależności między modułami (jeśli są); wynik aislop przed/po; zmiany w `docs/ARCHITECTURE.md` / `docs/DOMAIN_MAP.md`, jeśli były potrzebne.
+Przed krokiem 1 zanotuj wynik `aislop` zmian PR przed poprawkami (`npx aislop scan --changes --base <baza>`, gdzie `<baza>` to `$(git merge-base origin/<gałąź docelowa PR> HEAD)`) do zestawienia przed/po w opisie PR.
+
+1. **Review Codexa w pętli:** agent `codex-runner` (mode code, `diff_base` = baza; w trybie personal `reviewer-opus`) razem z review logiki z Fazy 4 skilla scalable-feature. Każdą uwagę odtwórz, popraw, puść review ponownie; powtarzaj, aż review przejdzie bez uwag.
+2. **code-simplifier:** uruchom agenta code-simplifier z pluginu na plikach zmienionych w tym PR. Przejrzyj jego zmiany; odrzuć te, które zmieniają zachowanie albo wychodzą poza zakres PR — dopiero po zaakceptowanym review.
+3. **Testy:** uruchom tylko testy dodane przez ten PR i te, w których obrębie PR zmienił logikę; nie cały zestaw. Wszystkie zielone.
+4. **aislop i dupehound na koniec, lokalnie:** najpierw `git fetch origin` (świeża gałąź docelowa i `<baza>`); potem `npx aislop fix --safe --changes --base <baza>`; potem `npx aislop scan --changes --base <baza>` musi dać 100 (jeśli `aislop` nie znajdzie obsługiwanych plików źródłowych w zmianach PR, np. tylko Markdown, i nie poda wyniku, próg 100 nie ma zastosowania), a `dupehound check --diff origin/<gałąź docelowa PR> .` nie może zgłosić żadnych nowych duplikatów (zawsze względem gałęzi, do której idzie PR). Przed `dupehound check` zacommituj wszystkie poprawki (check widzi tylko zacommitowany stan; niezacommitowane zmiany przechodzą niezauważone). `check` nie widzi duplikatów powstałych w całości w nowym kodzie PR, więc porównaj też `dupehound scan --all .` na HEAD i na `<baza>` (tymczasowy `git worktree add --detach <katalog> <baza>`, potem `git worktree remove <katalog>): punktowany klaster (bez `[tests, not scored]`) jest nowy, jeśli są w nim co najmniej dwie funkcje, które na bazie nie były razem w jednym klastrze; taki duplikat usuń, a starych par funkcji z klastrów bazy nie ruszaj. Jedyny wyjątek od braku nowych duplikatów to fałszywy alarm potwierdzony przez `dupehound scan --explain <numer klastra>` (numer klastra z `dupehound scan --all .`) i opisany w opisie PR. Inaczej popraw i powtórz ten krok; nigdy nie otwieraj PR z czerwoną bramką — CI nie może być pierwszym miejscem, gdzie bramka pada. `aislop-ignore-next-line <reguła> -- powód` tylko gdy naprawdę uzasadnione. Jeśli ten krok zmienił kod, uruchom ponownie krok 3 (testy); jeśli zmiana wykracza poza formatowanie, wróć do kroku 1 (review).
+5. **Bramka:** `npx aislop ci --changes --base <baza>` przechodzi.
+6. **Opis PR i otwarcie albo aktualizacja PR:** co i dlaczego; co reużyto (plik:linia); nowe zależności między modułami (jeśli są); wynik aislop przed/po; zmiany w `docs/ARCHITECTURE.md` / `docs/DOMAIN_MAP.md`, jeśli były potrzebne. Przy aktualizacji istniejącego PR zaktualizuj jego opis zamiast otwierać nowy.
 
 Nie twórz dodatkowych plików .md z podsumowaniem; podsumowanie trafia do opisu PR.
