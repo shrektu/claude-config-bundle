@@ -11,9 +11,10 @@ import subprocess
 import sys
 import tokenize
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import TypeGuard
 
 QUIET_VALUES = frozenset({-1, 0, 1})
 UNIT_FACTORS = frozenset({24, 60, 100, 1000, 1024, 3600, 86400, 1_000_000, 1_000_000_000})
@@ -61,72 +62,37 @@ class Finding:
 
 
 @dataclass(frozen=True, slots=True)
-class HookToolInput:
-    """Typed subset of Claude Code PostToolUse tool_input."""
+class NumericLiteral:
+    """Numeric literal AST node with its signed value."""
 
-    file_path: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class HookPayload:
-    """Typed subset of Claude Code PostToolUse stdin payload."""
-
-    tool_input: HookToolInput
+    node: ast.expr
+    value: int | float
 
 
 @dataclass(frozen=True, slots=True)
 class AstContexts:
     """AST node id sets for exemption and rule matching."""
 
-    exempt_ids: set[int]
-    call_arg_ids: set[int]
-    scaled_ids: set[int]
-    compare_ids: set[int]
-    delay_ids: set[int]
+    exempt_ids: set[int] = field(default_factory=set)
+    call_arg_ids: set[int] = field(default_factory=set)
+    scaled_ids: set[int] = field(default_factory=set)
+    compare_ids: set[int] = field(default_factory=set)
+    delay_ids: set[int] = field(default_factory=set)
 
 
-def _make_finding(
-    node: ast.expr | ast.stmt, rule: Rule, key: str, message: str
-) -> Finding:
+def _make_finding(node: ast.expr, rule: Rule, key: str, message: str) -> Finding:
     """Create a Finding from an AST node's source position."""
-    return Finding(
-        line=node.lineno,
-        column=node.col_offset + 1,
-        rule=rule,
-        key=key,
-        message=message,
-    )
+    return Finding(node.lineno, node.col_offset + 1, rule, key, message)
 
 
-@dataclass(frozen=True, slots=True)
-class NumericLiteral:
-    """Extracted numeric literal with its AST node id and value."""
-
-    node_id: int
-    line: int
-    column: int
-    value: int | float
-    key: str
-
-
-def _numeric_value(node: ast.AST) -> tuple[int | float, int | None] | None:
-    """Return (value, skipped_child_id) if node is a numeric literal."""
-    if isinstance(node, ast.Constant):
-        if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-            return node.value, None
-        return None
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
-        if isinstance(node.operand, ast.Constant):
-            val = node.operand.value
-            if isinstance(val, (int, float)) and not isinstance(val, bool):
-                return (-val if isinstance(node.op, ast.USub) else val), id(node.operand)
-    return None
+def _is_number(value: object) -> TypeGuard[int | float]:
+    """Return True for int or float values that are not bool."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _collect_subtree_ids(root: ast.AST, target: set[int]) -> None:
     """Add id() of root and all its descendants to target."""
-    for child in ast.walk(root):
-        target.add(id(child))
+    target.update(id(child) for child in ast.walk(root))
 
 
 def _is_upper_assign(node: ast.Assign | ast.AnnAssign) -> bool:
@@ -137,19 +103,8 @@ def _is_upper_assign(node: ast.Assign | ast.AnnAssign) -> bool:
     )
 
 
-def _is_enum_class(node: ast.ClassDef) -> bool:
-    """Return True when class inherits from an Enum base."""
-    for base in node.bases:
-        name = base.id if isinstance(base, ast.Name) else (
-            base.attr if isinstance(base, ast.Attribute) else None
-        )
-        if name in ENUM_BASES:
-            return True
-    return False
-
-
-def _callee_name(node: ast.expr) -> str | None:
-    """Return simple name of a call target."""
+def _simple_name(node: ast.expr) -> str | None:
+    """Return the bare name of a Name or the attr of an Attribute."""
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
@@ -157,209 +112,162 @@ def _callee_name(node: ast.expr) -> str | None:
     return None
 
 
-def _is_str_constant(node: ast.AST) -> bool:
-    """Return True if node is a string literal Constant."""
-    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+def _collect_call_contexts(node: ast.Call, ctx: AstContexts) -> None:
+    """Record call argument ids and delay-like argument ids of a call."""
+    callee = _simple_name(node.func)
+    is_sleep = callee is not None and callee.endswith(SLEEP_SUFFIX)
+    for arg in node.args:
+        _collect_subtree_ids(arg, ctx.call_arg_ids)
+        if is_sleep:
+            _collect_subtree_ids(arg, ctx.delay_ids)
+    for kw in node.keywords:
+        _collect_subtree_ids(kw.value, ctx.call_arg_ids)
+        if is_sleep or (kw.arg is not None and DELAY_KW_RE.search(kw.arg)):
+            _collect_subtree_ids(kw.value, ctx.delay_ids)
 
 
 def _collect_contexts(tree: ast.AST) -> AstContexts:
     """Collect structural-exempt, call-arg, scaled, compare, and delay id sets."""
-    exempt_ids: set[int] = set()
-    call_arg_ids: set[int] = set()
-    scaled_ids: set[int] = set()
-    compare_ids: set[int] = set()
-    delay_ids: set[int] = set()
-
+    ctx = AstContexts()
+    exempt = ctx.exempt_ids
     for node in ast.walk(tree):
         if isinstance(node, ast.Subscript):
-            _collect_subtree_ids(node.slice, exempt_ids)
+            _collect_subtree_ids(node.slice, exempt)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, BIT_OPS):
-            _collect_subtree_ids(node.left, exempt_ids)
-            _collect_subtree_ids(node.right, exempt_ids)
+            _collect_subtree_ids(node.left, exempt)
+            _collect_subtree_ids(node.right, exempt)
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Invert):
-            _collect_subtree_ids(node.operand, exempt_ids)
+            _collect_subtree_ids(node.operand, exempt)
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, BIT_OPS):
-            _collect_subtree_ids(node.value, exempt_ids)
+            _collect_subtree_ids(node.value, exempt)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, SCALE_OPS):
-            scaled_ids.add(id(node.left))
-            scaled_ids.add(id(node.right))
+            ctx.scaled_ids.update((id(node.left), id(node.right)))
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, SCALE_OPS):
-            scaled_ids.add(id(node.value))
+            ctx.scaled_ids.add(id(node.value))
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            if isinstance(node, ast.AnnAssign) and node.annotation is not None:
-                _collect_subtree_ids(node.annotation, exempt_ids)
+            if isinstance(node, ast.AnnAssign):
+                _collect_subtree_ids(node.annotation, exempt)
             if node.value is not None and _is_upper_assign(node):
-                _collect_subtree_ids(node.value, exempt_ids)
-        elif isinstance(node, ast.ClassDef) and _is_enum_class(node):
-            for stmt in node.body:
-                _collect_subtree_ids(stmt, exempt_ids)
+                _collect_subtree_ids(node.value, exempt)
+        elif isinstance(node, ast.ClassDef):
+            if any(_simple_name(base) in ENUM_BASES for base in node.bases):
+                for stmt in node.body:
+                    _collect_subtree_ids(stmt, exempt)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            for default in node.args.defaults:
-                _collect_subtree_ids(default, exempt_ids)
-            for kw_default in node.args.kw_defaults:
-                if kw_default is not None:
-                    _collect_subtree_ids(kw_default, exempt_ids)
-            if not isinstance(node, ast.Lambda):
-                for arg in (
-                    *node.args.posonlyargs,
-                    *node.args.args,
-                    *node.args.kwonlyargs,
-                    node.args.vararg,
-                    node.args.kwarg,
-                ):
-                    if arg is not None and arg.annotation is not None:
-                        _collect_subtree_ids(arg.annotation, exempt_ids)
-                if node.returns is not None:
-                    _collect_subtree_ids(node.returns, exempt_ids)
+            _collect_subtree_ids(node.args, exempt)
+            if not isinstance(node, ast.Lambda) and node.returns is not None:
+                _collect_subtree_ids(node.returns, exempt)
         elif isinstance(node, ast.Compare):
-            compare_ids.add(id(node.left))
-            for comp in node.comparators:
-                compare_ids.add(id(comp))
+            ctx.compare_ids.update(id(item) for item in (node.left, *node.comparators))
         elif isinstance(node, ast.Call):
-            callee = _callee_name(node.func)
-            is_sleep = callee is not None and callee.endswith(SLEEP_SUFFIX)
-            for arg in node.args:
-                _collect_subtree_ids(arg, call_arg_ids)
-                if is_sleep:
-                    _collect_subtree_ids(arg, delay_ids)
-            for kw in node.keywords:
-                _collect_subtree_ids(kw.value, call_arg_ids)
-                if is_sleep or (kw.arg is not None and DELAY_KW_RE.search(kw.arg)):
-                    _collect_subtree_ids(kw.value, delay_ids)
-
-    return AstContexts(
-        exempt_ids=exempt_ids,
-        call_arg_ids=call_arg_ids,
-        scaled_ids=scaled_ids,
-        compare_ids=compare_ids,
-        delay_ids=delay_ids,
-    )
+            _collect_call_contexts(node, ctx)
+    return ctx
 
 
 def _extract_literals(tree: ast.AST) -> list[NumericLiteral]:
-    """Extract all numeric literals from AST without double-counting USub."""
+    """Extract numeric literals, folding a sign into its constant."""
     literals: list[NumericLiteral] = []
-    skip_ids: set[int] = set()
+    signed_operand_ids: set[int] = set()
     for node in ast.walk(tree):
-        if id(node) in skip_ids:
-            continue
-        parsed = _numeric_value(node)
-        if parsed is None:
-            continue
-        val, child_id = parsed
-        if child_id is not None:
-            skip_ids.add(child_id)
-        if isinstance(node, (ast.Constant, ast.UnaryOp)):
+        if isinstance(node, ast.Constant):
+            if _is_number(node.value) and id(node) not in signed_operand_ids:
+                literals.append(NumericLiteral(node, node.value))
+        elif (
+            isinstance(node, ast.UnaryOp)
+            and isinstance(node.op, (ast.USub, ast.UAdd))
+            and isinstance(node.operand, ast.Constant)
+            and _is_number(node.operand.value)
+        ):
+            signed_operand_ids.add(id(node.operand))
+            value = node.operand.value
             literals.append(
-                NumericLiteral(
-                    node_id=id(node),
-                    line=node.lineno,
-                    column=node.col_offset + 1,
-                    value=val,
-                    key=str(val),
-                )
+                NumericLiteral(node, -value if isinstance(node.op, ast.USub) else value)
             )
     return literals
 
 
-def _dynamic_lookup_target(node: ast.Subscript) -> str | None:
-    """Return lookup target name if subscript is dynamic vars/globals/locals/__dict__."""
+def _dynamic_call_finding(node: ast.Call) -> Finding | None:
+    """Return a DYN finding for a getattr-family builtin call, if any."""
+    if not isinstance(node.func, ast.Name) or len(node.args) < MIN_DYN_ARGS:
+        return None
+    name = node.func.id
+    if name not in DYN_BUILTINS:
+        return None
+    attr = node.args[1]
+    if not (isinstance(attr, ast.Constant) and isinstance(attr.value, str)):
+        return _make_finding(
+            node,
+            Rule.DYN001,
+            name,
+            f"{name} with a dynamic attribute name; "
+            "use the attribute directly or a typed mapping",
+        )
+    if name == "getattr" and len(node.args) == GETATTR_DEFAULT_ARGS:
+        return _make_finding(
+            node,
+            Rule.DYN002,
+            name,
+            "getattr with a default hides a missing field; access the attribute directly",
+        )
+    if name == "hasattr" and len(node.args) == HASATTR_ARGS:
+        return _make_finding(
+            node, Rule.DYN002, name, "hasattr on a known field; check the type instead"
+        )
+    return None
+
+
+def _dynamic_lookup_finding(node: ast.Subscript) -> Finding | None:
+    """Return a DYN002 finding for a dynamic vars()/__dict__ subscript."""
     if isinstance(node.slice, ast.Constant):
         return None
-    if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name):
-        if node.value.func.id in DYN_DICT_FUNCS:
-            return node.value.func.id
-    if isinstance(node.value, ast.Attribute) and node.value.attr == DICT_ATTR:
-        return DICT_ATTR
-    return None
+    target = node.value
+    if isinstance(target, ast.Call) and isinstance(target.func, ast.Name):
+        what = target.func.id if target.func.id in DYN_DICT_FUNCS else None
+    elif isinstance(target, ast.Attribute) and target.attr == DICT_ATTR:
+        what = DICT_ATTR
+    else:
+        what = None
+    if what is None:
+        return None
+    return _make_finding(
+        node, Rule.DYN002, what, f"dynamic lookup through {what}; use the attribute directly"
+    )
 
 
 def _collect_dynamic_findings(tree: ast.AST) -> list[Finding]:
     """Collect DYN001 and DYN002 findings, skipping __getattr__-family methods."""
     findings: list[Finding] = []
-    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
-
+    stack: list[ast.AST] = [tree]
     while stack:
-        node, in_skip_fn = stack.pop()
-        next_skip = in_skip_fn
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.name in DYN_SKIP_FUNCS:
-                next_skip = True
-        if not next_skip:
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                name = node.func.id
-                if name in DYN_BUILTINS and len(node.args) >= MIN_DYN_ARGS:
-                    if not _is_str_constant(node.args[1]):
-                        findings.append(
-                            _make_finding(
-                                node,
-                                Rule.DYN001,
-                                name,
-                                f"{name} with a dynamic attribute name; "
-                                "use the attribute directly or a typed mapping",
-                            )
-                        )
-                    elif name == "getattr" and len(node.args) == GETATTR_DEFAULT_ARGS:
-                        findings.append(
-                            _make_finding(
-                                node,
-                                Rule.DYN002,
-                                name,
-                                "getattr with a default hides a missing field; "
-                                "access the attribute directly",
-                            )
-                        )
-                    elif name == "hasattr" and len(node.args) == HASATTR_ARGS:
-                        findings.append(
-                            _make_finding(
-                                node,
-                                Rule.DYN002,
-                                name,
-                                "hasattr on a known field; check the type instead",
-                            )
-                        )
-            elif isinstance(node, ast.Subscript):
-                what = _dynamic_lookup_target(node)
-                if what is not None:
-                    findings.append(
-                        _make_finding(
-                            node,
-                            Rule.DYN002,
-                            what,
-                            f"dynamic lookup through {what}; use the attribute directly",
-                        )
-                    )
-        for child in ast.iter_child_nodes(node):
-            stack.append((child, next_skip))
-
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            node.name in DYN_SKIP_FUNCS
+        ):
+            continue
+        finding = None
+        if isinstance(node, ast.Call):
+            finding = _dynamic_call_finding(node)
+        elif isinstance(node, ast.Subscript):
+            finding = _dynamic_lookup_finding(node)
+        if finding is not None:
+            findings.append(finding)
+        stack.extend(ast.iter_child_nodes(node))
     return findings
 
 
-def _comment_tokens_by_line(source: str) -> dict[int, list[str]]:
-    """Collect comment token strings keyed by 1-based line number."""
-    comments: dict[int, list[str]] = defaultdict(list)
+def _ignored_rules_by_line(source: str) -> dict[int, set[str]]:
+    """Map 1-based line numbers to rules named in ignore directives."""
+    ignored: dict[int, set[str]] = defaultdict(set)
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source).readline):
             if tok.type == tokenize.COMMENT:
-                comments[tok.start[0]].append(tok.string)
+                for match in IGNORE_RE.finditer(tok.string):
+                    ignored[tok.start[0]].update(
+                        part.strip() for part in match.group(1).split(",")
+                    )
     except (tokenize.TokenError, IndentationError):
         return {}
-    return comments
-
-
-def _line_has_ignore(line: int, rule: Rule, comments: dict[int, list[str]]) -> bool:
-    """Return True if a comment on line has an ignore directive for rule."""
-    for comment in comments.get(line, ()):
-        for match in IGNORE_RE.finditer(comment):
-            rules = {part.strip() for part in match.group(1).split(",")}
-            if rule.value in rules:
-                return True
-    return False
-
-
-def _is_suppressed(finding: Finding, comments: dict[int, list[str]]) -> bool:
-    """Return True if a comment on the finding's line has a matching ignore directive."""
-    return _line_has_ignore(finding.line, finding.rule, comments)
+    return ignored
 
 
 def _normalized_mag003_key(value: int | float) -> str:
@@ -369,89 +277,75 @@ def _normalized_mag003_key(value: int | float) -> str:
     return str(value)
 
 
+def _repeat_finding(group: list[NumericLiteral]) -> Finding:
+    """Build the MAG003 finding for a group of repeated literals."""
+    group.sort(key=lambda item: (item.node.lineno, item.node.col_offset))
+    key = _normalized_mag003_key(group[0].value)
+    lines_str = ", ".join(str(item.node.lineno) for item in group)
+    return _make_finding(
+        group[0].node,
+        Rule.MAG003,
+        key,
+        f"magic number {key} repeated {len(group)} times "
+        f"(lines {lines_str}); name it as a constant",
+    )
+
+
 def analyze(source: str) -> list[Finding]:
     """Analyze Python source code for magic numbers and dynamic attribute access."""
-    source = source.lstrip("\ufeff")
+    source = source.lstrip("﻿")
     try:
         tree = ast.parse(source)
     except (SyntaxError, RecursionError):
         return []
 
     ctx = _collect_contexts(tree)
-    literals = _extract_literals(tree)
+    ignored = _ignored_rules_by_line(source)
     findings: list[Finding] = []
-    reported_lit_ids: set[int] = set()
-
-    for lit in literals:
-        if lit.value in QUIET_VALUES:
-            continue
-        if lit.node_id in ctx.scaled_ids and lit.value in UNIT_FACTORS:
-            continue
-        if lit.node_id in ctx.exempt_ids:
-            continue
-        if lit.node_id in ctx.delay_ids:
-            findings.append(
-                Finding(
-                    line=lit.line,
-                    column=lit.column,
-                    rule=Rule.MAG002,
-                    key=lit.key,
-                    message=f"magic number {lit.key} as delay/timeout; name it as a constant",
-                )
-            )
-            reported_lit_ids.add(lit.node_id)
-            continue
-        if lit.node_id in ctx.compare_ids:
-            findings.append(
-                Finding(
-                    line=lit.line,
-                    column=lit.column,
-                    rule=Rule.MAG001,
-                    key=lit.key,
-                    message=f"magic number {lit.key} in comparison; name it as a constant",
-                )
-            )
-            reported_lit_ids.add(lit.node_id)
-
-    comments = _comment_tokens_by_line(source)
     by_value: dict[int | float, list[NumericLiteral]] = defaultdict(list)
-    for lit in literals:
-        if lit.value in QUIET_VALUES:
-            continue
-        if lit.node_id in ctx.scaled_ids and lit.value in UNIT_FACTORS:
-            continue
+
+    for lit in _extract_literals(tree):
+        lit_id = id(lit.node)
+        key = str(lit.value)
         if (
-            lit.node_id in ctx.exempt_ids
-            or lit.node_id in ctx.call_arg_ids
-            or lit.node_id in reported_lit_ids
-            or _line_has_ignore(lit.line, Rule.MAG003, comments)
+            lit.value in QUIET_VALUES
+            or lit_id in ctx.exempt_ids
+            or (lit_id in ctx.scaled_ids and lit.value in UNIT_FACTORS)
         ):
             continue
-        by_value[lit.value].append(lit)
-
-    for group in by_value.values():
-        if len(group) >= MIN_REPEAT_COUNT:
-            group.sort(key=lambda item: (item.line, item.column))
-            first = group[0]
-            key = _normalized_mag003_key(first.value)
-            lines_str = ", ".join(str(item.line) for item in group)
+        if lit_id in ctx.delay_ids:
             findings.append(
-                Finding(
-                    line=first.line,
-                    column=first.column,
-                    rule=Rule.MAG003,
-                    key=key,
-                    message=(
-                        f"magic number {key} repeated {len(group)} times "
-                        f"(lines {lines_str}); name it as a constant"
-                    ),
+                _make_finding(
+                    lit.node,
+                    Rule.MAG002,
+                    key,
+                    f"magic number {key} as delay/timeout; name it as a constant",
                 )
             )
+        elif lit_id in ctx.compare_ids:
+            findings.append(
+                _make_finding(
+                    lit.node,
+                    Rule.MAG001,
+                    key,
+                    f"magic number {key} in comparison; name it as a constant",
+                )
+            )
+        elif lit_id not in ctx.call_arg_ids and Rule.MAG003 not in ignored.get(
+            lit.node.lineno, ()
+        ):
+            by_value[lit.value].append(lit)
 
+    findings.extend(
+        _repeat_finding(group)
+        for group in by_value.values()
+        if len(group) >= MIN_REPEAT_COUNT
+    )
     findings.extend(_collect_dynamic_findings(tree))
-    filtered = [f for f in findings if not _is_suppressed(f, comments)]
-    filtered.sort(key=lambda f: (f.line, f.column, f.rule.value))
-    return filtered
+    return sorted(
+        (f for f in findings if f.rule not in ignored.get(f.line, ())),
+        key=lambda f: (f.line, f.column, f.rule.value),
+    )
 
 
 def is_test_file(path: Path) -> bool:
@@ -472,36 +366,31 @@ def new_findings(before: str, after: str) -> list[Finding]:
     before_counts = Counter((f.rule, f.key) for f in analyze(before))
     after_findings = analyze(after)
     after_counts = Counter((f.rule, f.key) for f in after_findings)
-    result = [
+    return [
         f
         for f in after_findings
         if after_counts[(f.rule, f.key)] > before_counts[(f.rule, f.key)]
     ]
-    result.sort(key=lambda f: (f.line, f.column))
-    return result
 
 
 def _git_bytes(cwd: Path, *args: str) -> bytes | None:
     """Run git in cwd and return stdout bytes, or None on failure."""
     try:
-        res = subprocess.run(
-            ["git", "-C", str(cwd), *args],
-            capture_output=True,
-            check=False,
-        )
+        res = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, check=False)
     except OSError:
         return None
-    if res.returncode != 0:
-        return None
-    return res.stdout
+    return res.stdout if res.returncode == 0 else None
 
 
-def _git_output(cwd: Path, *args: str) -> str | None:
-    """Run git in cwd and return UTF-8 stdout, or None on failure."""
+def _git_line(cwd: Path, *args: str) -> str | None:
+    """Run git in cwd and return its single-line UTF-8 output, or None."""
     raw = _git_bytes(cwd, *args)
-    if raw is None:
-        return None
-    return raw.decode("utf-8", errors="replace")
+    return None if raw is None else raw.decode("utf-8", errors="replace").rstrip("\n")
+
+
+def _git_paths(raw: bytes) -> list[str]:
+    """Split NUL-separated git path output into non-empty strings."""
+    return [t.decode("utf-8", errors="surrogateescape") for t in raw.split(b"\0") if t]
 
 
 def _decode_python_bytes(raw: bytes) -> str | None:
@@ -510,6 +399,12 @@ def _decode_python_bytes(raw: bytes) -> str | None:
         return importlib.util.decode_source(raw)
     except (LookupError, UnicodeDecodeError, SyntaxError):
         return None
+
+
+def _git_source(repo_root: Path, spec: str) -> str:
+    """Return decoded Python source of a git object, or empty string."""
+    raw = _git_bytes(repo_root, "show", spec)
+    return "" if raw is None else _decode_python_bytes(raw) or ""
 
 
 def _format_finding(path_str: str, finding: Finding) -> str:
@@ -533,34 +428,9 @@ def _run_check_files(files: list[str]) -> int:
     return exit_code
 
 
-def _run_check_changes(base: str) -> int:
-    """Check changed and untracked .py files against merge-base with base."""
-    top_raw = _git_output(Path.cwd(), "rev-parse", "--show-toplevel")
-    if top_raw is None:
-        print("slop-extra: not inside a git repository", file=sys.stderr)
-        return EXIT_ERROR
-    repo_root = Path(top_raw.rstrip("\n"))
-    merge_base_raw = _git_output(repo_root, "merge-base", base, "HEAD")
-    if merge_base_raw is None:
-        print(f"slop-extra: cannot resolve merge-base for {base}", file=sys.stderr)
-        return EXIT_ERROR
-    merge_base = merge_base_raw.rstrip("\n")
-
-    diff_raw = _git_bytes(
-        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMRT", merge_base
-    )
-    if diff_raw is None:
-        print("slop-extra: git diff failed", file=sys.stderr)
-        return EXIT_ERROR
-    untracked_raw = _git_bytes(
-        repo_root, "ls-files", "-z", "--others", "--exclude-standard"
-    )
-    if untracked_raw is None:
-        print("slop-extra: git ls-files failed", file=sys.stderr)
-        return EXIT_ERROR
-
+def _baselines_from_diff(tokens: list[str]) -> dict[str, str | None]:
+    """Map changed .py paths to their baseline path from a name-status diff."""
     baseline_by_path: dict[str, str | None] = {}
-    tokens = [t.decode("utf-8", errors="surrogateescape") for t in diff_raw.split(b"\0") if t]
     idx = 0
     while idx < len(tokens):
         status = tokens[idx]
@@ -569,22 +439,42 @@ def _run_check_changes(base: str) -> int:
             old_rel, new_rel = tokens[idx], tokens[idx + 1]
             idx += 2
             if new_rel.endswith(".py"):
-                baseline_by_path[new_rel] = (
-                    old_rel
-                    if old_rel.endswith(".py") and not is_test_file(Path(old_rel))
-                    else None
-                )
+                keep_old = old_rel.endswith(".py") and not is_test_file(Path(old_rel))
+                baseline_by_path[new_rel] = old_rel if keep_old else None
         elif idx < len(tokens):
             rel = tokens[idx]
             idx += 1
             if rel.endswith(".py"):
                 baseline_by_path[rel] = rel
+    return baseline_by_path
 
-    for raw_rel in untracked_raw.split(b"\0"):
-        if raw_rel:
-            rel = raw_rel.decode("utf-8", errors="surrogateescape")
-            if rel.endswith(".py") and rel not in baseline_by_path:
-                baseline_by_path[rel] = None
+
+def _run_check_changes(base: str) -> int:
+    """Check changed and untracked .py files against merge-base with base."""
+    repo_root_str = _git_line(Path.cwd(), "rev-parse", "--show-toplevel")
+    if repo_root_str is None:
+        print("slop-extra: not inside a git repository", file=sys.stderr)
+        return EXIT_ERROR
+    repo_root = Path(repo_root_str)
+    merge_base = _git_line(repo_root, "merge-base", base, "HEAD")
+    if merge_base is None:
+        print(f"slop-extra: cannot resolve merge-base for {base}", file=sys.stderr)
+        return EXIT_ERROR
+    diff_raw = _git_bytes(
+        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMRT", merge_base
+    )
+    if diff_raw is None:
+        print("slop-extra: git diff failed", file=sys.stderr)
+        return EXIT_ERROR
+    untracked_raw = _git_bytes(repo_root, "ls-files", "-z", "--others", "--exclude-standard")
+    if untracked_raw is None:
+        print("slop-extra: git ls-files failed", file=sys.stderr)
+        return EXIT_ERROR
+
+    baseline_by_path = _baselines_from_diff(_git_paths(diff_raw))
+    for rel in _git_paths(untracked_raw):
+        if rel.endswith(".py"):
+            baseline_by_path.setdefault(rel, None)
 
     exit_code = 0
     for rel in sorted(baseline_by_path):
@@ -595,64 +485,43 @@ def _run_check_changes(base: str) -> int:
         if after is None:
             continue
         base_rel = baseline_by_path[rel]
-        before_bytes = (
-            _git_bytes(repo_root, "show", f"{merge_base}:{base_rel}")
-            if base_rel is not None
-            else None
-        )
-        before = (
-            (_decode_python_bytes(before_bytes) or "")
-            if before_bytes is not None
-            else ""
-        )
+        before = "" if base_rel is None else _git_source(repo_root, f"{merge_base}:{base_rel}")
         for finding in new_findings(before, after):
             print(_format_finding(rel, finding))
             exit_code = 1
     return exit_code
 
 
-def _parse_hook_payload(raw: str) -> HookPayload | None:
-    """Parse PostToolUse JSON payload into HookPayload, or return None."""
+def _hook_file_path(raw: str) -> str | None:
+    """Return tool_input.file_path from a PostToolUse JSON payload."""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
         return None
-    if not isinstance(data, dict):
-        return None
-    tool_input = data.get("tool_input")
+    tool_input = data.get("tool_input") if isinstance(data, dict) else None
     if not isinstance(tool_input, dict):
         return None
     file_path = tool_input.get("file_path")
-    if file_path is not None and not isinstance(file_path, str):
-        return None
-    return HookPayload(tool_input=HookToolInput(file_path=file_path))
+    return file_path if isinstance(file_path, str) else None
 
 
 def _run_hook() -> int:
     """Run PostToolUse hook reading JSON from stdin."""
-    payload = _parse_hook_payload(sys.stdin.read())
-    if payload is None or not payload.tool_input.file_path:
+    file_path = _hook_file_path(sys.stdin.read())
+    if not file_path:
         return 0
-    path = Path(payload.tool_input.file_path)
+    path = Path(file_path)
     if path.suffix != ".py" or not path.is_file():
         return 0
 
-    top_raw = _git_output(path.parent, "rev-parse", "--show-toplevel")
     before = ""
-    display_path = str(path)
     check_path = path
-    if top_raw is not None:
-        repo_root = Path(top_raw.rstrip("\n"))
+    repo_root_str = _git_line(path.parent, "rev-parse", "--show-toplevel")
+    if repo_root_str is not None:
+        repo_root = Path(repo_root_str)
         try:
-            rel = path.resolve().relative_to(repo_root.resolve())
-            display_path = str(rel)
-            check_path = rel
-            before_bytes = _git_bytes(repo_root, "show", f"HEAD:{rel.as_posix()}")
-            before = (
-                (_decode_python_bytes(before_bytes) or "")
-                if before_bytes is not None
-                else ""
-            )
+            check_path = path.resolve().relative_to(repo_root.resolve())
+            before = _git_source(repo_root, f"HEAD:{check_path.as_posix()}")
         except ValueError:
             before = ""
     if is_test_file(check_path):
@@ -665,6 +534,7 @@ def _run_hook() -> int:
     findings = new_findings(before, after)
     if not findings:
         return 0
+    display_path = str(check_path)
     print(
         f"slop-extra: new findings in {display_path}; fix them or add "
         "'# slop-extra: ignore[RULE] -- reason' when truly justified",
