@@ -1,0 +1,46 @@
+rules:
+  - name: hooks-no-mcp-import
+    type: forbid_import_from_path
+    from: "claude/hooks/**"
+    forbid: "mcp"
+    severity: warning
+  - name: hooks-no-agy-import
+    type: forbid_import_from_path
+    from: "claude/hooks/**"
+    forbid: "agy_*"
+    severity: warning
+  - name: hooks-no-codex-worker-import
+    type: forbid_import_from_path
+    from: "claude/hooks/**"
+    forbid: "codex_worker"
+    severity: warning
+  - name: hooks-no-bin-import
+    type: forbid_import_from_path
+    from: "claude/hooks/**"
+    forbid: "magic_numbers"
+    severity: warning
+  - name: bin-no-mcp-import
+    type: forbid_import_from_path
+    from: "claude/bin/**"
+    forbid: "mcp"
+    severity: warning
+  - name: bin-no-agy-import
+    type: forbid_import_from_path
+    from: "claude/bin/**"
+    forbid: "agy_*"
+    severity: warning
+  - name: bin-no-codex-worker-import
+    type: forbid_import_from_path
+    from: "claude/bin/**"
+    forbid: "codex_worker"
+    severity: warning
+  - name: agy-worker-no-codex-worker-import
+    type: forbid_import_from_path
+    from: "claude/mcp/agy-worker/**"
+    forbid: "codex_worker"
+    severity: warning
+  - name: codex-worker-no-agy-import
+    type: forbid_import_from_path
+    from: "claude/mcp/codex-worker/**"
+    forbid: "agy_*"
+    severity: warning

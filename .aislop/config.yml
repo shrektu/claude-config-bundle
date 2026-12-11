@@ -1,6 +1,7 @@
 version: 1
 engines:
   format: false
+  architecture: true
 quality:
   maxFileLoc: 1000
 rules:
