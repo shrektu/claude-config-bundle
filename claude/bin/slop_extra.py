@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import TypeGuard
 
 QUIET_VALUES = frozenset({-1, 0, 1})
-UNIT_FACTORS = frozenset({24, 60, 100, 1000, 1024, 3600, 86400, 1_000_000, 1_000_000_000})
+UNIT_FACTORS = frozenset(
+    {24, 60, 100, 1000, 1024, 3600, 86400, 1_000_000, 1_000_000_000}
+)
 UPPER_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 DELAY_KW_RE = re.compile(r"(^|_)(timeout|delay|interval|backoff)(_|$)")
 IGNORE_RE = re.compile(r"slop-extra:\s*ignore\[([^\]]+)\]")
@@ -230,7 +232,10 @@ def _dynamic_lookup_finding(node: ast.Subscript) -> Finding | None:
     if what is None:
         return None
     return _make_finding(
-        node, Rule.DYN002, what, f"dynamic lookup through {what}; use the attribute directly"
+        node,
+        Rule.DYN002,
+        what,
+        f"dynamic lookup through {what}; use the attribute directly",
     )
 
 
@@ -376,7 +381,9 @@ def new_findings(before: str, after: str) -> list[Finding]:
 def _git_bytes(cwd: Path, *args: str) -> bytes | None:
     """Run git in cwd and return stdout bytes, or None on failure."""
     try:
-        res = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, check=False)
+        res = subprocess.run(
+            ["git", "-C", str(cwd), *args], capture_output=True, check=False
+        )
     except OSError:
         return None
     return res.stdout if res.returncode == 0 else None
@@ -461,12 +468,20 @@ def _run_check_changes(base: str) -> int:
         print(f"slop-extra: cannot resolve merge-base for {base}", file=sys.stderr)
         return EXIT_ERROR
     diff_raw = _git_bytes(
-        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMRT", merge_base
+        repo_root,
+        "diff",
+        "-z",
+        "--name-status",
+        "-M",
+        "--diff-filter=ACMRT",
+        merge_base,
     )
     if diff_raw is None:
         print("slop-extra: git diff failed", file=sys.stderr)
         return EXIT_ERROR
-    untracked_raw = _git_bytes(repo_root, "ls-files", "-z", "--others", "--exclude-standard")
+    untracked_raw = _git_bytes(
+        repo_root, "ls-files", "-z", "--others", "--exclude-standard"
+    )
     if untracked_raw is None:
         print("slop-extra: git ls-files failed", file=sys.stderr)
         return EXIT_ERROR
@@ -485,7 +500,11 @@ def _run_check_changes(base: str) -> int:
         if after is None:
             continue
         base_rel = baseline_by_path[rel]
-        before = "" if base_rel is None else _git_source(repo_root, f"{merge_base}:{base_rel}")
+        before = (
+            ""
+            if base_rel is None
+            else _git_source(repo_root, f"{merge_base}:{base_rel}")
+        )
         for finding in new_findings(before, after):
             print(_format_finding(rel, finding))
             exit_code = 1
@@ -553,7 +572,9 @@ def main(argv: list[str] | None = None) -> int:
     check_p = sub.add_parser("check", help="Check Python files for slop.")
     check_p.add_argument("files", nargs="*", help="Python files to check.")
     check_p.add_argument("--changes", action="store_true", help="Check git changes.")
-    check_p.add_argument("--base", default="origin/main", help="Base ref for --changes.")
+    check_p.add_argument(
+        "--base", default="origin/main", help="Base ref for --changes."
+    )
 
     sub.add_parser("hook", help="Run as Claude Code PostToolUse hook.")
 
