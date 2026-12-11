@@ -1,5 +1,6 @@
 import re
 import shlex
+from collections.abc import Iterable
 
 import shell_lexer
 
@@ -113,9 +114,10 @@ def clean_message(message: str) -> str:
     return "".join(ch for ch in first if not has_emoji(ch)).strip()
 
 
-def suggest_commit(sub: str, args: list[str], message: str | None) -> str:
+def suggest_commit(sub: str, args: Iterable[str], message: str | None) -> str:
     """Build a suggested git commit command with a cleaned message."""
-    keep, skip_next = [], False
+    keep: list[str] = []
+    skip_next = False
     for arg in args:
         if skip_next:
             skip_next = False
@@ -132,12 +134,9 @@ def suggest_commit(sub: str, args: list[str], message: str | None) -> str:
         ):
             continue
         keep.append(arg)
-    body = ["git", sub, *keep]
-    words = (clean_message(message) if message is not None else "").split()[
-        :MAX_MESSAGE_WORDS
-    ]
-    body += ["-m", " ".join(words) or "Fix the thing"]
-    return shlex.join(body)
+    cleaned = clean_message(message) if message is not None else ""
+    words = cleaned.split()[:MAX_MESSAGE_WORDS]
+    return shlex.join(["git", sub, *keep, "-m", " ".join(words) or "Fix the thing"])
 
 
 def first_word_is_not_imperative(text: str) -> bool:

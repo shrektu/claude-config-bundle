@@ -22,6 +22,7 @@ from commit_message import (
     message_verdict,
     suggest_commit,
 )
+from push_rules import RemoteSetting
 
 OPERATORS = {";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "{", "}"}
 KEYWORDS = {
@@ -83,8 +84,6 @@ WORK_BRANCH_HINT = "feature/*, bugfix/*, hotfix/*, test/*"
 DEVELOP_BRANCH = "develop"
 MERGE_HEAD_FILE = "MERGE_HEAD"
 MERGE_FLOW_EVENTS = {"--abort", "--continue", "--quit"}
-PUSH_CONFIG_PATTERN = r"^(remote\..*\.(push|mirror)|push\.default)$"
-PUSH_DEFAULT_KEY = "push.default"
 INLINE_CONFIG_OPT = "-c"
 CONFIG_ENV_OPT = "--config-env"
 REFS_HEADS = "refs/heads/"
@@ -272,21 +271,6 @@ BRANCH_WRITE_EVENTS = {
 NOTES_WRITE_SUBS = {"add", "append", "remove"}
 
 HINT = " If this really has to land there, say so and let the user decide how (their own commit, a PR, a cherry-pick)."
-
-
-class RemoteSetting(NamedTuple):
-    """A remote.<name>.push or remote.<name>.mirror config value."""
-
-    remote: str
-    variable: str
-    value: str | None
-
-
-class PushConfig(NamedTuple):
-    """The remote push settings and push.default in effect."""
-
-    settings: list[RemoteSetting]
-    push_default: str | None
 
 
 class GitOpts(NamedTuple):
@@ -588,9 +572,7 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
                 aliases[alias_name] = expansion
         elif name in (INLINE_CONFIG_OPT, CONFIG_ENV_OPT) and value:
             settings.extend(
-                push_rules.inline_settings(
-                    value, from_env=name == CONFIG_ENV_OPT, setting_cls=RemoteSetting
-                )
+                push_rules.inline_settings(value, from_env=name == CONFIG_ENV_OPT)
             )
         j += step
     if j >= len(tokens):
@@ -699,7 +681,8 @@ _STATIC_MUTATIONS = {
 }
 
 
-def _mutates_tag(parsed):
+def _mutates_tag(parsed: Parsed) -> str | None:
+    """Return the tag mutation unless the call only lists tags."""
     if parsed.has(*TAG_LIST_EVENTS):
         return None
     if parsed.has(*TAG_WRITE_EVENTS) or parsed.positional:
@@ -707,11 +690,19 @@ def _mutates_tag(parsed):
     return None
 
 
-def _mutates_replace(parsed):
+def _mutates_replace(parsed: Parsed) -> str | None:
+    """Return the replace mutation unless the call only lists them."""
     if parsed.has("-l", "--list"):
         return None
     if parsed.has("-d", "--delete") or parsed.positional:
         return "replaces objects in the repo of"
+    return None
+
+
+def _mutates_notes(parsed: Parsed) -> str | None:
+    """Return the notes mutation when a writing notes subcommand is given."""
+    if parsed.positional and parsed.positional[0] in NOTES_WRITE_SUBS:
+        return "rewrites notes in the repo of"
     return None
 
 
@@ -745,11 +736,7 @@ _DYNAMIC_MUTATIONS = {
         else None
     ),
     "replace": _mutates_replace,
-    "notes": lambda parsed: (
-        "rewrites notes in the repo of"
-        if (parsed.positional[0] if parsed.positional else None) in NOTES_WRITE_SUBS
-        else None
-    ),
+    "notes": _mutates_notes,
 }
 
 
@@ -907,12 +894,12 @@ def branch_verdict(call: GitCall, action: str, parsed: Parsed) -> str | None:
     if state is None:
         return None
     if call.sub == "push":
+        configured = git_output(
+            call.opts, "config", "--get-regexp", push_rules.PUSH_CONFIG_PATTERN
+        )
+        config = push_rules.push_config(call.opts.remote_settings, configured)
         reason = push_rules.push_verdict(
-            call,
-            action,
-            parsed,
-            state.rebase_head or state.branch,
-            push_rules.push_config(call.opts, git_output, RemoteSetting, PushConfig),
+            call, action, parsed, state.rebase_head or state.branch, config
         )
         if reason:
             return reason

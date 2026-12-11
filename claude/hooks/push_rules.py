@@ -1,4 +1,5 @@
 import re
+from typing import NamedTuple, Protocol
 
 REMOTE_SETTING_KEY = re.compile(
     r"^remote\.(?P<remote>.+)\.(?P<variable>push|mirror)$", re.IGNORECASE
@@ -11,6 +12,8 @@ MIN_EXPLICIT_REFSPEC_ARGS = 2
 BROAD_REFSPECS = (":", "+:")
 REFSPEC_GLOB = "*"
 PUSH_DEFAULT_MATCHING = "matching"
+PUSH_CONFIG_PATTERN = r"^(remote\..*\.(push|mirror)|push\.default)$"
+PUSH_DEFAULT_KEY = "push.default"
 EPIC_BRANCH_PREFIX = "epic/"
 EPIC_HINT = (
     " On `epic/*` only these are allowed: creating it from develop (or, "
@@ -43,6 +46,45 @@ PUSH_DELETE_SHORT_OPTS = frozenset({"-d", "-f"})
 BROAD_PUSH_LONG_OPTS = ("--all", "--branches", "--mirror")
 
 
+class RemoteSetting(NamedTuple):
+    """A remote.<name>.push or remote.<name>.mirror config value."""
+
+    remote: str
+    variable: str
+    value: str | None
+
+
+class PushConfig(NamedTuple):
+    """The remote push settings and push.default in effect."""
+
+    settings: list[RemoteSetting]
+    push_default: str | None
+
+
+class PushArgs(Protocol):
+    """The options and positional arguments parsed from a git call."""
+
+    @property
+    def events(self) -> tuple[str, ...]:
+        """Return the options in the order they were given."""
+
+    @property
+    def positional(self) -> tuple[str, ...]:
+        """Return the positional arguments."""
+
+
+class PushCall(Protocol):
+    """The subcommand and raw arguments of a git call."""
+
+    @property
+    def sub(self) -> str:
+        """Return the git subcommand."""
+
+    @property
+    def args(self) -> tuple[str, ...]:
+        """Return the raw arguments after the subcommand."""
+
+
 def is_option_of(
     event: str, long_opts: tuple[str, ...], short_opts: frozenset[str] = frozenset()
 ) -> bool:
@@ -59,38 +101,37 @@ def is_dangerous_option(event: str) -> bool:
     return is_option_of(event, PUSH_DELETE_LONG_OPTS, PUSH_DELETE_SHORT_OPTS)
 
 
-def remote_setting(key: str, value: str | None, setting_cls):
+def remote_setting(key: str, value: str | None) -> RemoteSetting | None:
     """Return the remote push or mirror setting a config key names."""
     match = REMOTE_SETTING_KEY.fullmatch(key)
     if match is None:
         return None
-    return setting_cls(match["remote"], match["variable"].lower(), value)
+    return RemoteSetting(match["remote"], match["variable"].lower(), value)
 
 
-def inline_settings(value: str, *, from_env: bool, setting_cls) -> list:
+def inline_settings(value: str, *, from_env: bool) -> list[RemoteSetting]:
     """Return the remote setting given by a global -c or --config-env."""
     key, _, setting = value.partition("=")
-    found = remote_setting(key, None if from_env else setting, setting_cls)
+    found = remote_setting(key, None if from_env else setting)
     return [found] if found else []
 
 
-def push_config(opts, git_output_fn, setting_cls, config_cls):
+def push_config(
+    inline: tuple[RemoteSetting, ...], configured: str | None
+) -> PushConfig:
     """Return the inline and repository push settings and push.default."""
-    settings = list(opts.remote_settings)
+    settings = list(inline)
     push_default = None
-    configured = git_output_fn(
-        opts, "config", "--get-regexp", r"^(remote\..*\.(push|mirror)|push\.default)$"
-    )
     for line in (configured or "").splitlines():
         key, _, value = line.partition(" ")
-        if key.lower() == "push.default":
+        if key.lower() == PUSH_DEFAULT_KEY:
             push_default = value.lower()
-        elif found := remote_setting(key, value, setting_cls):
+        elif found := remote_setting(key, value):
             settings.append(found)
-    return config_cls(settings, push_default)
+    return PushConfig(settings, push_default)
 
 
-def setting_forces(setting) -> bool:
+def setting_forces(setting: RemoteSetting) -> bool:
     """Tell whether a remote setting forces the push it applies to."""
     if setting.value is None:
         return True
@@ -99,7 +140,7 @@ def setting_forces(setting) -> bool:
     return setting.value.startswith(DANGEROUS_REFSPEC_PREFIXES)
 
 
-def push_is_dangerous(parsed, settings: list) -> bool:
+def push_is_dangerous(parsed: PushArgs, settings: list[RemoteSetting]) -> bool:
     """Tell whether a push may force, delete or prune refs."""
     return (
         any(is_dangerous_option(event) for event in parsed.events)
@@ -108,7 +149,9 @@ def push_is_dangerous(parsed, settings: list) -> bool:
     )
 
 
-def push_is_broad(parsed, settings: list, push_default: str | None) -> bool:
+def push_is_broad(
+    parsed: PushArgs, settings: list[RemoteSetting], push_default: str | None
+) -> bool:
     """Tell whether a push may update branches it does not name."""
     explicit = len(parsed.positional) >= MIN_EXPLICIT_REFSPEC_ARGS
     return (
@@ -124,7 +167,7 @@ def push_is_broad(parsed, settings: list, push_default: str | None) -> bool:
     )
 
 
-def protected_name(call, current: str | None) -> str | None:
+def protected_name(call: PushCall, current: str | None) -> str | None:
     """Return the protected branch or argument a push names, if any."""
     if current and current.startswith(PROTECTED_PREFIXES):
         return current
@@ -139,7 +182,11 @@ def protected_name(call, current: str | None) -> str | None:
 
 
 def push_touches_protected(
-    call, parsed, settings: list, current: str | None, push_default: str | None
+    call: PushCall,
+    parsed: PushArgs,
+    settings: list[RemoteSetting],
+    current: str | None,
+    push_default: str | None,
 ) -> bool:
     """Tell whether a push may update a hotfix or epic branch."""
     return protected_name(call, current) is not None or push_is_broad(
@@ -147,7 +194,13 @@ def push_touches_protected(
     )
 
 
-def push_verdict(call, action: str, parsed, current: str | None, config) -> str | None:
+def push_verdict(
+    call: PushCall,
+    action: str,
+    parsed: PushArgs,
+    current: str | None,
+    config: PushConfig,
+) -> str | None:
     """Return the denial for a dangerous push that may hit hotfix or epic."""
     if not push_is_dangerous(parsed, config.settings):
         return None

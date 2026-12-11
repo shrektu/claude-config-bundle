@@ -236,7 +236,8 @@ def parse(sub, args):
     return events, positional
 
 
-def _verdict_checkout(events, _positional):
+def _verdict_checkout(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a checkout unless it creates a new branch."""
     if "-B" in events:
         return "`git checkout -B` resets an existing branch."
     if "-b" in events or "--orphan" in events:
@@ -244,7 +245,8 @@ def _verdict_checkout(events, _positional):
     return "`git checkout` overwrites working-tree files; use `git switch <branch>` or `git switch -c <new>`."
 
 
-def _verdict_switch(events, _positional):
+def _verdict_switch(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a switch that resets a branch or discards changes."""
     if "-C" in events or "--force-create" in events:
         return "`git switch -C/--force-create` resets an existing branch; use `-c`."
     if shell_lexer.toggled(
@@ -256,7 +258,8 @@ def _verdict_switch(events, _positional):
     return None
 
 
-def _verdict_restore(events, _positional):
+def _verdict_restore(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a restore that touches the working tree."""
     staged = shell_lexer.toggled(events, {"-S", "--staged"}, {"--no-staged"})
     worktree = shell_lexer.toggled(events, {"-W", "--worktree"}, {"--no-worktree"})
     if staged and not worktree:
@@ -264,13 +267,15 @@ def _verdict_restore(events, _positional):
     return "`git restore` overwrites working-tree files."
 
 
-def _verdict_stash(_events, positional):
+def _verdict_stash(_events: list[str], positional: list[str]) -> str | None:
+    """Deny a stash unless the subcommand only reads stashes."""
     if positional and positional[0] in STASH_READ_ONLY:
         return None
     return "`git stash` removes uncommitted work from the tree."
 
 
-def _verdict_reset(events, _positional):
+def _verdict_reset(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a reset whose last mode discards uncommitted work."""
     modes = [
         ev
         for ev in events
@@ -281,13 +286,15 @@ def _verdict_reset(events, _positional):
     return None
 
 
-def _verdict_clean(events, _positional):
+def _verdict_clean(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a clean unless it is a dry run."""
     if shell_lexer.toggled(events, {"-n", "--dry-run"}, {"--no-dry-run"}):
         return None
     return "`git clean` deletes untracked files."
 
 
-def _verdict_push(events, _positional):
+def _verdict_push(events: list[str], _positional: list[str]) -> str | None:
+    """Deny a plain forced push."""
     if shell_lexer.toggled(events, {"-f", "--force"}, {"--no-force"}):
         return "`git push --force` disables every safety check, including `--force-with-lease`; use `--force-with-lease` alone."
     return None
@@ -304,7 +311,8 @@ _VERDICT_HANDLERS = {
 }
 
 
-def verdict(sub, args):
+def verdict(sub: str, args: list[str]) -> str | None:
+    """Return the denial reason for a git subcommand, if any."""
     handler = _VERDICT_HANDLERS.get(sub)
     if handler is None:
         return None
