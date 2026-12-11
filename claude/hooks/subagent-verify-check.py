@@ -6,7 +6,7 @@ import re
 import shlex
 import sys
 
-IMPLEMENTER_TYPES = ("implementer",)
+IMPLEMENTER_TYPES = ("implementer", "cleanup")
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
 PATH_KEYS = ("file_path", "notebook_path")
 BASH_TOOL = "Bash"

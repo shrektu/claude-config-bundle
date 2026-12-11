@@ -54,7 +54,18 @@ def without(marker: str, replacement: str = "") -> str:
     return FULL.replace(marker, replacement)
 
 
+CLEANUP_OK = (
+    "repo: /home/user/project\n"
+    "findings: lint-strict flags src/parser.py:12 (PLR2004)\n"
+)
 deny = [
+    {"subagent_type": "cleanup", "prompt": "tidy the repo /home/user/project"},
+    {"subagent_type": "cleanup", "prompt": "findings: fix lint"},
+    {"agent_type": "cleanup", "prompt": "nothing"},
+    {"subagent_type": "gemini-planner-runner", "prompt": "plan it"},
+    {"subagent_type": "plan-gate-runner", "prompt": "gate it"},
+    {"subagent_type": "gemini-review-runner", "prompt": "review it"},
+    {"subagent_type": "opencode-runner", "prompt": "scout it"},
     {"subagent_type": AGENT, "prompt": "just fix the bug please"},
     {
         "subagent_type": AGENT,
@@ -126,6 +137,8 @@ allow = [
         "prompt": FULL.replace("acceptance_criteria", "Acceptance Criteria"),
     },
     {"subagent_type": AGENT, "prompt": FULL.replace("class: M", "class\nXL")},
+    {"subagent_type": AGENT, "prompt": FULL.replace("class: M", "class\nXS")},
+    {"subagent_type": AGENT, "prompt": FULL.replace("class: M", "class: XS")},
     {
         "subagent_type": AGENT,
         "prompt": FULL.replace("tdd_phases", "TDD phases"),
@@ -173,6 +186,9 @@ allow = [
     {"subagent_type": "Plan", "prompt": "design it"},
     {"subagent_type": "claude", "prompt": "do it"},
     {"subagent_type": "writer", "prompt": "draft it"},
+    {"subagent_type": "cleanup", "prompt": CLEANUP_OK},
+    {"subagent_type": "atlassian", "prompt": "pull SW-1"},
+    {"subagent_type": "scout", "prompt": "find it"},
     {"subagent_type": "claude-code-guide", "prompt": "how do hooks work"},
     {"subagent_type": AGENT, "prompt": 42},
     {"subagent_type": AGENT},
@@ -278,6 +294,18 @@ bad += bool(missing)
 if missing:
     print(f"SPOT FAIL missing={missing} -> {out[:400]}")
 
+rc, out, err = run({"subagent_type": "plan-gate-runner", "prompt": "x"})
+spot5 = '"deny"' in out and "no plan gate" in out
+bad += not spot5
+if not spot5:
+    print(f"SPOT5 FAIL -> {out[:300]}")
+
+rc, out, err = run({"subagent_type": "cleanup", "prompt": "x"})
+spot6 = '"deny"' in out and "findings" in out and "absolute repo path" in out
+bad += not spot6
+if not spot6:
+    print(f"SPOT6 FAIL -> {out[:300]}")
+
 rc, out, err = run({"model": "sonnet", "prompt": "do it"})
 spot2 = '"deny"' in out and AGENT in out
 bad += not spot2
@@ -334,7 +362,6 @@ CODEX_OFF_NEEDLES = (
     "Personal mode (CLAUDE_MODE=personal)",
     "skip the Codex slot",
     "reviewer-opus",
-    "gemini-review-runner",
 )
 rc, out, err = run(codex_spawn, env=PERSONAL)
 try:
@@ -391,7 +418,7 @@ for leftover in ("off", "0", "false", "no"):
         print(f"LEFTOVER CLAUDE_CODEX FAIL {leftover!r} -> {out[:200]}")
 
 OFF = PERSONAL
-for other in ("reviewer-opus", "gemini-review-runner", "writer", STRONG_AGENT):
+for other in ("reviewer-opus", "scout", "writer", STRONG_AGENT):
     rc, out, err = run({"subagent_type": other, "prompt": "x"}, env=OFF)
     EDGE_CHECKS += 1
     if not (rc == 0 and out == "" and not err):

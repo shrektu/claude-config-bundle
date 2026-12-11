@@ -15,9 +15,9 @@ from source_lexer import static_is_test
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-CLOUD_REPO = "acme/cloud-platform"
-DEVICE_REPO = "acme/device-service"
-PAYMENTS_REPO = "acme/payments-service"
+CLOUD_REPO = "bilmac/exa22-cloud"
+VMC_REPO = "bilmac/vmc-service"
+PAYMENTS_REPO = "bilmac/payments-service"
 REEXPORT_REPOS = frozenset({PAYMENTS_REPO})
 COMMON_SLUG_PART = "common"
 MAX_FILE_LINES = 1000
@@ -637,7 +637,7 @@ def is_common_tests_module(module: str) -> bool:
 
 
 def common_tests_hits(source: PythonSource) -> Iterator[HabitHit]:
-    """Yield imports of the shared common tests in cloud-platform."""
+    """Yield imports of the shared common tests in exa22-cloud."""
     if source.context.repo_slug != CLOUD_REPO:
         return
     for node in ast.walk(source.tree):
@@ -694,7 +694,7 @@ def is_model_class(node: ast.ClassDef) -> bool:
 def misplaced_class_hits(source: PythonSource) -> Iterator[HabitHit]:
     """Yield exception and model classes outside their home module."""
     context = source.context
-    if context.repo_slug != DEVICE_REPO:
+    if context.repo_slug != VMC_REPO:
         return
     path = PurePosixPath(context.path)
     directories = path_directories(context.path)

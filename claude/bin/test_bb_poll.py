@@ -353,7 +353,7 @@ def test_incremental_query_uses_utc_since_with_margin(env: Env) -> None:
     assert env.run(runner, full=False) == 0
 
     expected_url = (
-        "repositories/acme?q=updated_on%3E%222026-10-22T11%3A38%3A00"
+        "repositories/bilmac?q=updated_on%3E%222026-10-22T11%3A38%3A00"
         "%2B00%3A00%22&pagelen=100&fields=values.slug,next"
     )
     assert urls == [expected_url]

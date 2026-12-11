@@ -34,6 +34,17 @@ TOOL_PARAMETERS = {
         },
         {"what_changed", "review_focus", "project_path"},
     ),
+    "agy_plan": (
+        {
+            "scope",
+            "project_path",
+            "attachment_paths",
+            "previous_plan",
+            "feedback",
+            "model",
+        },
+        {"scope", "project_path"},
+    ),
     "agy_datasheet_check": (
         {
             "pdf_path",

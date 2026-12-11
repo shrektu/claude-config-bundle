@@ -1,6 +1,6 @@
 ---
 name: repo-standards
-description: Idioms for the versions pinned in the repo (per-stack tables in references/) and the language norms lint-strict checks. Preloaded in implementer; load when reviewing idioms or on deprecation warnings.
+description: Idioms for the versions pinned in the repo (per-stack tables in references/) and the language norms review holds code to. Read by the implementer (its template) and `cleanup`; load when reviewing idioms or on deprecation warnings.
 ---
 
 ## 1. Versions and the API oracle
@@ -23,21 +23,15 @@ PlatformIO, Rust, Go).
 - Use a newer idiom in new or changed code when the repo's floor allows it, never above it. Raising a
   floor (`requires-python`, tsconfig `lib`/`target`, `engines`, `react`) is the orchestrator's call.
   Do not rewrite existing code outside the task.
-- Floors. Python: the lower bound of `requires-python`, else `.python-version` (lint-strict passes it
-  to ruff as `--target-version`). TS/JS: the feature type-checks under the app's tsconfig `lib`
+- Floors. Python: the lower bound of `requires-python`, else `.python-version`. TS/JS: the feature type-checks under the app's tsconfig `lib`
   (tsconfig.app.json) and exists in the oldest runtime (Node in `engines`/`.nvmrc`; frontend:
   browserslist or the target device browser); `lib` polyfills nothing; Baseline "newly available" is
   not "widely available". React: the lower bound of `react` in package.json.
 
 ## 3. Who checks what
 
-- Hook-checked by lint-strict at the floor (fix what it reports, do not re-review by hand): ruff
-  UP040/046/047/043/035/017/041, B012, B911/B912, DTZ003; mypy `explicit-override` (≥ 3.12); VER002
-  `get_event_loop()` in `async def`; VER003 deprecated asyncio APIs (≥ 3.14); VER007 `re.match`
-  (≥ 3.15); ESLint `prefer-object-has-own` (ES ≥ 2022); VER201–204 `forwardRef` /
-  `<XContext.Provider>` / `useFormState` from react-dom / `propTypes` (React ≥ 19).
-- Everything else in the tables is not hook-checked: apply it while writing (review raises it) and
-  judge each case, since a rewrite can change behaviour (Set vs array, custom `__replace__`,
+- The only static check is aislop (its ruff runs with the repo's own config); fix what it reports.
+- The tables are not hook-checked: apply them while writing (review raises them) and judge each case, since a rewrite can change behaviour (Set vs array, custom `__replace__`,
   `TYPE_CHECKING` imports, live `MappingProxyType` views, index-sensitive `find` callbacks).
 
 ## 4. Deprecations
@@ -48,14 +42,14 @@ on a verify PASS is a finding: fix the deprecations in code you touched, report 
 
 ## 5. Norms
 
-`~/.claude/bin/lint-strict --repo <repo>` shows standards-gate's findings early.
+`aislop scan --changes` shows the static findings; the norms below are what review holds code to.
 
-| Language | Norm | lint-strict runs |
-|---|---|---|
-| Python | PEP 8, 257, 484, 585, 604 | ruff --select ALL (off: formatter conflicts, D100/D104/D203/D213, INP001, print, S603/S607, CPY001, FAST001) + ruff format, mypy --strict, complexity limits; docstrings per CLAUDE.md; lines ≤ 79, or the repo's configured length up to 99 |
-| TS / JS | ECMAScript + typescript-eslint strict | the package's ESLint config + typescript-eslint strict-type-checked and stylistic-type-checked, complexity limits, explicit return types, tsc --noEmit, Prettier (the repo's config, else defaults with the file's quote and semicolon style) |
-| C | the ISO standard the build compiles with (`-std` from compile_commands.json) | clang-tidy -Wall -Wextra -Wpedantic, CERT, bugprone, analyzer, readability, misc, performance, portability, cognitive-complexity and function-size limits; Zephyr repos also checkpatch without its indentation rules; clang-format only with the repo's own .clang-format |
-| C++ | the build's standard + C++ Core Guidelines | as C, plus cppcoreguidelines and modernize |
+| Language | Norm |
+|---|---|
+| Python | PEP 8, 257, 484, 585, 604; docstrings per CLAUDE.md |
+| TS / JS | ECMAScript + typescript-eslint strict |
+| C | the ISO standard the build compiles with (`-std` from compile_commands.json), CERT |
+| C++ | the build's standard + C++ Core Guidelines |
 
 - Only what the norm leaves to the team is configurable (line length up to 99, quote style); no repo
   config switches a rule off.

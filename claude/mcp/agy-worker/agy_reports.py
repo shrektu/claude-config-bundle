@@ -6,6 +6,8 @@ from enum import StrEnum, auto
 from agy_pdf import PageWindow, map_pages
 from pydantic import BaseModel, Field
 
+DUPLICATE_PROBLEM = "returned more than once"
+
 PLACEHOLDER_PATTERN = re.compile(
     r"\{\{[^{}]+\}\}|\{[^{}]+\}|%[sd]"
     r"|</?[A-Za-z](?:[^<>\"']|\"[^\"]*\"|'[^']*')*>|\$t\((?:[^)\"']|\"[^\"]*\"|'[^']*')*\)"
@@ -54,10 +56,17 @@ class DatasheetOutput(BaseModel):
     claims: list[ClaimVerdict]
 
 
+class TranslationEntry(BaseModel):
+    """One translated UI string with its i18n key."""
+
+    key: str
+    text: str
+
+
 class TranslationOutput(BaseModel):
     """Structured output of the translation job."""
 
-    translations: dict[str, str]
+    translations: list[TranslationEntry]
 
 
 class Problem(BaseModel):
@@ -186,12 +195,17 @@ def translation_report(
     model: str, entries: Mapping[str, str], output: TranslationOutput
 ) -> TranslationReport:
     """Validate returned translations against the input entries."""
-    returned = output.translations
+    returned: dict[str, str] = {}
+    for entry in output.translations:
+        returned.setdefault(entry.key, entry.text)
+    counts = Counter(entry.key for entry in output.translations)
     problems: list[Problem] = []
     for key, source in entries.items():
         if key not in returned:
             problems.append(Problem(key=key, problem="missing"))
             continue
+        if counts[key] > 1:
+            problems.append(Problem(key=key, problem=DUPLICATE_PROBLEM))
         mismatch = placeholder_problem(source, returned[key])
         if mismatch:
             problems.append(Problem(key=key, problem=mismatch))

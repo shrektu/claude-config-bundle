@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from enum import StrEnum
 
-UI_REPO = "acme/web-ui"
-CLK_REPOS = frozenset({"acme/kiosk-ui", "acme/service-menu-ui"})
+UI_REPO = "bilmac/exa22-cloud-new-ui"
+CLK_REPOS = frozenset({"bilmac/clk02-ui", "bilmac/clk02-service-menu-ui-v2"})
 THEN_ARGUMENT_COUNT = 2
 OPENING = "([{"
 CLOSING = ")]}"

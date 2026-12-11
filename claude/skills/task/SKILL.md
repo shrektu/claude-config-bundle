@@ -1,31 +1,36 @@
 ---
 name: task
-description: Work mode only (skip where CLAUDE_MODE=personal). One Jira task from ID to an open PR. Load when Sebastian writes /task with a task ID (e.g. /task TICKET-1274) or asks you to do a specific Jira ticket.
+description: Work mode only (skip where CLAUDE_MODE=personal). One Jira task from ID to an open PR. Load when Sebastian writes /task with a task ID (e.g. /task SW-1274) or asks you to do a specific Jira ticket.
 ---
 
-Input: one task ID (`TICKET-1274`); without one, ask (never guess from the branch). Only the Jira-specific
+Input: one task ID (`SW-1274`); without one, ask (never guess from the branch). Only the Jira-specific
 steps are here; everything else runs per CLAUDE.md.
 
 ## 1. The ticket is the source of scope
 
-`getJiraIssue` (Atlassian MCP), cloudId `00000000-0000-0000-0000-000000000000`, site
-`example.atlassian.net`, `responseContentFormat: markdown`; read the parent epic and the `issuelinks` too.
+Spawn `atlassian` (cloudId `56cdb2fd-7371-4997-bde3-20fa0bd29be9`, site `exa22.atlassian.net`, markdown) with
+the ID: it reads the ticket, the parent epic, the `issuelinks`, comments and PRs and saves the attachments
+under `~/.cache/claude-scope/<ID>/`; you open the attachments.
 The description beats your reading of the title; a ticket/code conflict goes to Sebastian. Extract: the
 expected results, the repos, UI or not, data/protocol/migration (→ XL).
 
 ## 2. Repositories and branch
 
-A task may touch several repos (cloud-platform, kiosk, iot-platform…): check; when the ticket does not show
-where the code lives, `Explore` before planning.
+A task may touch several repos (exa22-cloud, clk02, thingsboard…): check; when the ticket does not show
+where the code lives, `scout` before planning.
 
 Kubernetes is DevOps' repo, never a task repo: no branch, commit or PR there (manifests, Helm, values,
 secrets, ingress), even when the change needs it. What the cluster needs goes into the PR description's
 `## Wdrożenie (DevOps)` (`pr-description`).
 
-Branch model, cascade, the old-epic blocker exception and no-epic branches: CLAUDE.md EPIC MODEL. Here:
-the same `feature/<ID>-<desc>` in every repo of the task; a missing `epic/<EPIC>-<desc>` is created first
-(`git push origin origin/develop:refs/heads/epic/<EPIC>-<desc>`); a task below from another epic is named in the
-PR description (the child merges only after it lands).
+Branch model, cascade and Hotfix branches: CLAUDE.md EPIC MODEL. Here: the same `feature/<ID>-<desc>`
+in every repo of the task; a missing `epic/<EPIC>-<desc>` is created first (`git push origin
+origin/develop:refs/heads/epic/<EPIC>-<desc>`), or, for a Bug from RC tests whose epic PR already merged,
+from the tested RC tag (`git push origin <rc-tag>^{commit}:refs/heads/epic/<EPIC>-<desc>`; the tag from the
+Bug, the epic or Sebastian, never a guess); a task below from another epic is named in the PR description
+(the child merges only after it lands). A task with no epic: ask Sebastian for its fix epic; never a PR to
+`develop`. A Hotfix ID: `hotfix/<ID>-<desc>` from the last release tag on `master` (`git describe --tags
+--abbrev=0 origin/master`), PR to `master`; an issue gathered into a Hotfix: from that hotfix branch, PR to it.
 
 Worktrees: `__HOME__/projects/.worktrees/<repo>-<ID>` (`-m<N>` per parallel milestone,
 `qa-<repo>-<ID>` for QA). Sebastian's checkout on another branch or with uncommitted work → work in a
@@ -47,14 +52,14 @@ result, not a line %) and both levels — unit and the §4b stack run — are gr
 Before running anything: one row per expected behaviour, in the ticket's words, then one row per plan
 failure mode (CLAUDE.md Rules). Each row names its evidence: a test with its RED verify log path, or a
 screenshot for a purely visual row. A row without evidence (missing test or implementation) goes to the
-implementer in the fix round (XS: you fix it). Never close a row with "the code looks correct" or a
+implementer in the fix round (XS too). Never close a row with "the code looks correct" or a
 one-off observation.
 
 ### 4b. Running
 
 - **unit** — the end run of CLAUDE.md Rules "Test runs";
 - **integration** — the dev stack from the task worktree (`dev/docker-compose.yml --profile core`,
-  `full` only when needed; recipe: `~/.claude/skills/qa/references/acme-stack.md`), test data by SQL
+  `full` only when needed; recipe: `~/.claude/skills/qa/references/exa22-stack.md`), test data by SQL
   (`... exec -T db psql -U exa_db -d exa_db`), **cleaned up after yourself**.
 
 ### 4c. Evidence must be evidence
@@ -77,8 +82,8 @@ last code change.
 
 ### 4e. QA — at the epic, not the task
 
-No `qa` per epic task: the epic runs it (`epic` §6). A task with no epic and an old-epic blocker fix
-(CLAUDE.md EPIC MODEL) run `qa` before their PR. QA ideas: one line each, with the task ID, in
+No `qa` per epic task: the epic runs it (`epic` §6). A Hotfix runs `qa` on its hotfix branch before
+its PR. QA ideas: one line each, with the task ID, in
 `~/.cache/claude-progress/<EPIC>/qa-ideas.md`.
 
 ## 5. Screenshots when the change touches the UI
@@ -95,12 +100,13 @@ Push the branch, then per repo:
 
 ```bash
 curl -s -u "$(cat ~/.config/bitbucket/credentials)" -X POST \
-  "https://api.bitbucket.org/2.0/repositories/acme/<repo>/pullrequests" \
+  "https://api.bitbucket.org/2.0/repositories/bilmac/<repo>/pullrequests" \
   -H 'Content-Type: application/json' -d '{"title": ..., "source": {"branch": {"name": ...}},
       "destination": {"branch": {"name": ...}}, "description": ...}'
 ```
 
-Ready for review, not draft. Title and description per `pr-description` (`writer`, `publish` mode).
+Ready for review, not draft. Title and description per `pr-description` (`writer`, `publish` mode); `/task` is the approval, so the
+spawn says `approved: yes` and `writer` opens the PR with this call.
 Several repos: `[MULTI][ID] …`, then a second `PUT` adds the mutual `## Powiązane PR` links and resends
 the `title`. The base PR of a stack before the one on it; a required deployment order (e.g. `common`
 before consumers) goes in `## Dodatkowy kontekst`. No PR to Kubernetes (§2): a change needing

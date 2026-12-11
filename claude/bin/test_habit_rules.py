@@ -20,8 +20,8 @@ from script_habits import script_habit_hits
 from source_lexer import StaticLanguage, tokenize_source
 
 EVERYWHERE = frozenset(range(1, 3000))
-CLOUD = "acme/cloud-platform"
-DEVICE = "acme/device-service"
+CLOUD = "bilmac/exa22-cloud"
+VMC = "bilmac/vmc-service"
 PYDANTIC_MODEL = (
     "from pydantic import BaseModel\nclass M(BaseModel):\n    a: int\n"
 )
@@ -301,11 +301,11 @@ def test_flask_session_get_is_not_hab118() -> None:
         ("pkg/__init__.py", "from __future__ import annotations\n", None, []),
         ("pkg/mod.py", "__all__ = ['a']\n", None, []),
         ("libs/pkg/__init__.py", "__all__ = ['a']\n", None, []),
-        ("pkg/__init__.py", "__all__ = ['a']\n", "acme/acme-common", []),
+        ("pkg/__init__.py", "__all__ = ['a']\n", "bilmac/exa22-common", []),
         (
             "pkg/__init__.py",
             "from .a import b\n",
-            "acme/payments-service",
+            "bilmac/payments-service",
             [],
         ),
     ],
@@ -362,11 +362,11 @@ def test_main_function_module_print_is_not_hab083() -> None:
         ("from common import tests\n", CLOUD, ["HAB104"]),
         ("from common import helper\n", CLOUD, []),
         ("from common.testing import h\n", CLOUD, []),
-        ("from common.tests import h\n", "acme/other", []),
+        ("from common.tests import h\n", "bilmac/other", []),
         ("from common.tests import h\n", None, []),
     ],
 )
-def test_hab104_flags_common_tests_imports_in_acme_cloud(
+def test_hab104_flags_common_tests_imports_in_exa22_cloud(
     text: str, slug: str | None, expected: list[str]
 ) -> None:
     assert codes(text, context(slug=slug)) == expected
@@ -389,7 +389,7 @@ DATACLASS = (
         ),
         ("app/models/s.py", DATACLASS, CLOUD, []),
         ("app/services/deep/s.py", DATACLASS, CLOUD, []),
-        ("app/services/s.py", DATACLASS, "acme/other", []),
+        ("app/services/s.py", DATACLASS, "bilmac/other", []),
         ("app/services/s.py", DATACLASS, None, []),
         ("app/services/s.py", "class S:\n    a: int\n", CLOUD, []),
     ],
@@ -403,34 +403,34 @@ def test_hab102_flags_dataclass_in_services(
 @pytest.mark.parametrize(
     ("path", "text", "slug", "expected"),
     [
-        ("app/logic.py", "class E(Exception):\n    pass\n", DEVICE, ["HAB082"]),
-        ("app/logic.py", "class E(ValueError):\n    pass\n", DEVICE, ["HAB082"]),
-        ("app/errors.py", "class E(Exception):\n    pass\n", DEVICE, []),
-        ("app/errors/base.py", "class E(Exception):\n    pass\n", DEVICE, []),
+        ("app/logic.py", "class E(Exception):\n    pass\n", VMC, ["HAB082"]),
+        ("app/logic.py", "class E(ValueError):\n    pass\n", VMC, ["HAB082"]),
+        ("app/errors.py", "class E(Exception):\n    pass\n", VMC, []),
+        ("app/errors/base.py", "class E(Exception):\n    pass\n", VMC, []),
         (
             "app/logic.py",
             "from enum import Enum\nclass K(Enum):\n    A = 1\n",
-            DEVICE,
+            VMC,
             ["HAB082"],
         ),
         (
             "app/logic.py",
             PYDANTIC_MODEL,
-            DEVICE,
+            VMC,
             ["HAB082"],
         ),
         (
             "app/models.py",
             PYDANTIC_MODEL,
-            DEVICE,
+            VMC,
             [],
         ),
-        ("app/logic.py", "class E(Exception):\n    pass\n", "acme/o", []),
+        ("app/logic.py", "class E(Exception):\n    pass\n", "bilmac/o", []),
         ("app/logic.py", "class E(Exception):\n    pass\n", None, []),
-        ("app/logic.py", "class Plain:\n    pass\n", DEVICE, []),
+        ("app/logic.py", "class Plain:\n    pass\n", VMC, []),
     ],
 )
-def test_hab082_flags_misplaced_classes_in_device_service(
+def test_hab082_flags_misplaced_classes_in_vmc_service(
     path: str, text: str, slug: str | None, expected: list[str]
 ) -> None:
     assert codes(text, context(path, slug)) == expected
@@ -597,9 +597,9 @@ def test_strenum_comma_separated_ignore_is_not_hab120() -> None:
     assert codes(text) == []
 
 
-UI = "acme/web-ui"
-CLK = "acme/kiosk-ui"
-MENU = "acme/service-menu-ui"
+UI = "bilmac/exa22-cloud-new-ui"
+CLK = "bilmac/clk02-ui"
+MENU = "bilmac/clk02-service-menu-ui-v2"
 
 
 def script_codes(
@@ -670,7 +670,7 @@ def test_catch_with_binding_is_not_hab005() -> None:
         ("import { U } from '@/api/client';\n", UI, []),
         ("const p = '@/api/types/user';\n", UI, []),
         ("foo('@/api/types/user');\n", UI, []),
-        ("import { U } from '@/api/types/user';\n", "acme/other", []),
+        ("import { U } from '@/api/types/user';\n", "bilmac/other", []),
         ("import { U } from '@/api/types/user';\n", None, []),
     ],
 )
@@ -706,7 +706,7 @@ def test_hab058_flags_default_language(
 def test_hab058_other_repo_is_silent() -> None:
     text = "const l = config.default_language;\n"
 
-    assert script_codes(text, context("src/a.ts", "acme/other")) == []
+    assert script_codes(text, context("src/a.ts", "bilmac/other")) == []
 
 
 @pytest.mark.parametrize(

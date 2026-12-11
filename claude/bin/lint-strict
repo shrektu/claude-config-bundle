@@ -143,6 +143,12 @@ SUPPRESSION_PATTERN = re.compile(
     r"|NOLINT|pylint:\s*disable",
     re.IGNORECASE,
 )
+GENERATED_MARKER_LINES = 5
+GENERATED_MARKER = re.compile(
+    r"@generated"
+    r"|^[ \t]*(?:#|//|/\*|\*|--|;).*generated.*do not edit",
+    re.IGNORECASE,
+)
 
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py", "*-test.py", "conftest.py")
 STUB_SUFFIX = ".pyi"
@@ -335,7 +341,7 @@ VERSION_NUMBER = re.compile(r"(\d+\.\d+(?:\.\d+)*)")
 FORMAT_RULE = "FMT"
 LINE_TOO_LONG_RULE = "E501"
 REPO_EXEMPT_RULES = {
-    "acme/payments-service": frozenset(
+    "bilmac/payments-service": frozenset(
         {FORMAT_RULE, LINE_TOO_LONG_RULE, MagicRule.REPEATED},
     ),
 }
@@ -720,6 +726,12 @@ def first_line_of(repo: Repo, path: str, source: TextSource) -> str:
     return lines[0] if lines else ""
 
 
+def is_generated(text: str) -> bool:
+    """Tell whether the file head carries a code generator's marker."""
+    head = text.split(NEWLINE, GENERATED_MARKER_LINES)[:GENERATED_MARKER_LINES]
+    return any(GENERATED_MARKER.search(line) for line in head)
+
+
 def listed_changes(
     repo: Repo,
     arguments: tuple[str, ...],
@@ -883,8 +895,13 @@ def collect_targets(repo: Repo, scope: Scope) -> CollectedTargets:
     if scope.mode in UNTRACKED_MODES:
         untracked = untracked_targets(repo, scope.paths)
         targets.extend(untracked.targets)
+    kept = [
+        target
+        for target in targets
+        if not is_generated(repo.read_text(target))
+    ]
     return CollectedTargets(
-        tuple(sorted(targets, key=lambda target: target.path)),
+        tuple(sorted(kept, key=lambda target: target.path)),
         untracked.not_checked,
     )
 

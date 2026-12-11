@@ -1,24 +1,25 @@
 ---
 name: epic
-description: Work mode only (skip where CLAUDE_MODE=personal). A whole Jira epic — its epic/<EPIC>-<desc> branch, its tasks in parallel sessions, QA and the final review of the epic branch before it goes to develop. Load when Sebastian writes /epic with an epic ID (e.g. /epic TICKET-1273) or asks for a whole epic to be done.
+description: Work mode only (skip where CLAUDE_MODE=personal). A whole Jira epic — its epic/<EPIC>-<desc> branch, its tasks in parallel sessions, QA and the final review of the epic branch before it goes to develop. Load when Sebastian writes /epic with an epic ID (e.g. /epic SW-1273) or asks for a whole epic to be done.
 ---
 
-Input: the epic ID (`TICKET-1273`). Execute, do not only plan: after the analysis start at once without
+Input: the epic ID (`SW-1273`). Execute, do not only plan: after the analysis start at once without
 asking, and keep starting tasks until the epic is done or only blocked ones remain. Each task runs in its
 own session (`start_session`, `/task <ID>`); this session owns the graph, the epic run, QA and the
 `epic/<EPIC>-<desc>` → `develop` PR. Load `task` once at the start.
 
 ## 1. Collect the epic
 
-`searchJiraIssuesUsingJql` (cloudId as in `task` §1): `parent = <EPIC>` (old field: `"Epic Link" =
-<EPIC>`). Read each child with `getJiraIssue` (markdown), its `issuelinks` and status. Done or
+`atlassian` runs `searchJiraIssuesUsingJql` (cloudId as in `task` §1): `parent = <EPIC>` (old field: `"Epic Link" =
+<EPIC>`). It reads each child with `getJiraIssue` (markdown), its `issuelinks` and status. Done or
 in-progress tasks leave the plan but stay in the graph as satisfied dependencies.
 
 ## 1a. The epic branch
 
 Model: CLAUDE.md EPIC MODEL. At the start create `epic/<EPIC>-<desc>` from `develop` in every repo the epic
-touches if missing (`task` §2, or `POST /repositories/acme/<repo>/refs/branches`). Task code lands on
-it only through merged task PRs.
+touches if missing (`task` §2, or `POST /repositories/bilmac/<repo>/refs/branches`). Task code lands on
+it only through merged task PRs. Bitbucket deletes it when the epic PR merges; a Bug from RC tests then
+recreates it from the tested RC tag (`task` §2), and the fix reaches `develop` in a new epic PR.
 
 ## 2. Build the dependency graph
 
@@ -79,7 +80,7 @@ slip it into some PR.
 PR is open, else a new `feature/<ID>-<desc>-fix` from `epic/<EPIC>-<desc>` with its own PR; never a direct commit on the
 epic branch. After the merge, run the whole again.
 
-**Final.** Run and QA green on the final SHAs → the trio on `epic/<EPIC>-<desc>` against `develop`, per repo,
+**Final.** Run and QA green on the final SHAs → `codex-runner` (personal mode `reviewer-opus`) on `epic/<EPIC>-<desc>` against `develop`, per repo,
 `review_focus` on where the tasks meet; then, after asking Sebastian, one PR per repo `epic/<EPIC>-<desc>` →
 `develop` (title `[EPIC][<EPIC>] …`, description per `pr-description` with the epic matrix, the QA table
 with SHAs and links to every merged task PR). Never a PR to Kubernetes (`task` §2): the epic PR's

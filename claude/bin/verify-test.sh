@@ -409,8 +409,8 @@ CASES = (
     ("npm run test", True),
     ("systemd-run --user --scope --quiet -p MemoryMax=3G -p MemorySwapMax=0 uv run --frozen --with=httpx pytest -q -p no:cacheprovider tests/", True),
     ("systemd-run --user --scope -- pytest -q", True),
-    ("systemd-run --unit=device-tests -p MemoryMax=3G pytest", True),
-    ("systemd-run -u device-tests pytest", True),
+    ("systemd-run --unit=vmc-tests -p MemoryMax=3G pytest", True),
+    ("systemd-run -u vmc-tests pytest", True),
     ("systemd-run --description 'unit tests' --user --scope pytest", True),
     ("systemd-run --user --scope -E FOO=1 pytest", True),
     ("/usr/bin/systemd-run --user --scope pytest", True),
@@ -428,9 +428,9 @@ for LAUNCHER in poetry pdm hatch yarn; do
   cp "$STUBS/failing-runner" "$STUBS/$LAUNCHER"
 done
 check "verify-launcher-option-value: reported uv run --package shape is red" \
-  "$(outcome_of "cd $PLAIN && $STUBS/uv run --frozen --package cloud-platform-devices pytest tests -q")" red
+  "$(outcome_of "cd $PLAIN && $STUBS/uv run --frozen --package exa22-cloud-devices pytest tests -q")" red
 check "verify-launcher-option-value: uv run --package= stays red" \
-  "$(outcome_of "$STUBS/uv run --frozen --package=cloud-platform-devices pytest tests -q")" red
+  "$(outcome_of "$STUBS/uv run --frozen --package=exa22-cloud-devices pytest tests -q")" red
 check "verify-launcher-option-value: uv global --directory is red" \
   "$(outcome_of "$STUBS/uv --directory services/devices run pytest")" red
 check "verify-launcher-option-value: uvx --from is red" \
@@ -458,8 +458,8 @@ check "verify-launcher-option-value: short value named like a runner stays error
 
 cat > "$TMP/unit-launcher-option.py" <<'UNIT'
 CASES = (
-    ("cd services/devices && uv run --frozen --package cloud-platform-devices pytest tests -q", True),
-    ("uv run --package=cloud-platform-devices pytest", True),
+    ("cd services/devices && uv run --frozen --package exa22-cloud-devices pytest tests -q", True),
+    ("uv run --package=exa22-cloud-devices pytest", True),
     ("uv run --with httpx pytest", True),
     ("uv run --with-editable ../common pytest", True),
     ("uv run --with-requirements req.txt pytest", True),

@@ -15,7 +15,7 @@ import pytest
 
 MODULE_NAME = "bb_sweep"
 SCRIPT_PATH = str(Path(__file__).resolve().with_name("bb-sweep"))
-WORKSPACE = "acme"
+WORKSPACE = "bilmac"
 REPO = "cert-manager"
 PR_ID = 1
 MY_UUID = "{my-uuid}"
@@ -40,6 +40,8 @@ NEW_AUTHOR_COMMENT = "2026-09-24T11:44:00+00:00"
 PUSH_TIME = "2026-09-24T11:39:00+00:00"
 DESCRIPTION_EDIT_TIME = "2026-09-24T11:00:00+00:00"
 NEWEST_TIME = "2026-09-24T12:00:00+00:00"
+RESOLVED_TIME = "2026-09-24T12:10:00+00:00"
+REOPENED_TIME = "2026-09-24T12:20:00+00:00"
 NEXT_ACTIVITY_URL = "next-activity-page"
 ROOT_COMMENT_ID = 100
 OUTSIDE_THREAD_ID = 200
@@ -55,6 +57,7 @@ CONTENT_KEY = "content"
 RAW_KEY = "raw"
 VALUES_KEY = "values"
 RESOLUTION_KEY = "resolution"
+UPDATED_ON_KEY = "updated_on"
 EMPTY_VALUES = {VALUES_KEY: []}
 RESOLVED_VALUE = "resolved"
 DEGRADED_PR = f"{REPO}#{PR_ID}"
@@ -97,7 +100,7 @@ def bb_sweep(monkeypatch, tmp_path):
     monkeypatch.setattr(module, "REPO_CACHE", str(tmp_path / "repos.json"))
     monkeypatch.setattr(module, "REVIEWER_CACHE", str(tmp_path / "reviewer-repos.json"))
     monkeypatch.setattr(module, "RESOLVED_CACHE", str(tmp_path / "resolved.json"))
-    module.RESOLVED_IDS.clear()
+    module.RESOLVED_AT.clear()
     return module, responses, failures, requested
 
 
@@ -111,21 +114,23 @@ def participant(uuid, state=None, participated_on=None):
 
 
 def comment(
-    comment_id,
-    user_uuid,
-    display_name,
-    created_on,
-    raw,
-    parent=None,
-    nickname=None,
-):
+    comment_id: int,
+    user_uuid: str,
+    display_name: str,
+    created_on: str,
+    raw: str,
+    parent: int | None = None,
+    nickname: str | None = None,
+    updated_on: str | None = None,
+) -> dict[str, object]:
     user = {"uuid": user_uuid, "display_name": display_name}
     if nickname is not None:
         user["nickname"] = nickname
-    data = {
+    data: dict[str, object] = {
         "id": comment_id,
         "user": user,
         "created_on": created_on,
+        UPDATED_ON_KEY: updated_on or created_on,
         CONTENT_KEY: {RAW_KEY: raw},
     }
     if parent is not None:
@@ -151,8 +156,12 @@ def pull_request(head_hash=HEAD_HASH):
 
 
 def configure_collect_responses(
-    module, responses, comments, activity, head_hash=HEAD_HASH
-):
+    module: ModuleType,
+    responses: dict[str, object],
+    comments: list[dict[str, object]],
+    activity: list[dict[str, object]],
+    head_hash: str = HEAD_HASH,
+) -> None:
     my_prs_url = (
         f"workspaces/{WORKSPACE}/pullrequests/{ENCODED_MY_UUID}"
         f"?state={OPEN}&pagelen=50&fields={module.MY_PR_FIELDS}"
@@ -178,7 +187,7 @@ def configure_collect_responses(
         ] = {}
 
 
-def activity_update(date, commit_hash):
+def activity_update(date: str, commit_hash: str) -> dict[str, object]:
     return {"update": {"date": date, "source": {"commit": {"hash": commit_hash}}}}
 
 
@@ -646,7 +655,7 @@ def test_existing_mine_and_approve_results_are_unchanged_without_new_activity(
     assert mine_result["replies"] == []
     assert activity_url not in requested
 
-    module.RESOLVED_IDS.clear()
+    module.RESOLVED_AT.clear()
     approve_comment = comment(
         ROOT_COMMENT_ID,
         MY_UUID,
@@ -714,7 +723,7 @@ HARVEST_TODAY = date(2026, 9, 29)
 HARVEST_SINCE = "2026-09-01"
 HARVEST_PR_ID = 7
 OLD_PR_ID = 3
-OTHER_REPO = "device-service"
+OTHER_REPO = "vmc-service"
 NEXT_MY_PRS_URL = "next-my-prs-page"
 RECENT_UPDATE = "2026-09-20T08:00:00+00:00"
 OLD_UPDATE = "2026-08-01T08:00:00+00:00"
@@ -1280,3 +1289,75 @@ def test_harvest_mark_waits_for_the_state_lock(tmp_path: Path):
     assert state["refs"] == [
         f"{REPO}#{HARVEST_PR_ID}/{FIRST_CONCURRENT_THREAD}"
     ]
+
+
+def my_thread_resolved_at(updated_on: str) -> dict[str, object]:
+    return comment(
+        ROOT_COMMENT_ID,
+        MY_UUID,
+        MY_NAME,
+        MY_LAST_COMMENT,
+        COMMENT_TEXT,
+        updated_on=updated_on,
+    )
+
+
+def thread_url(comment_id: int = ROOT_COMMENT_ID) -> str:
+    return comment_url(REPO, PR_ID, comment_id)
+
+
+def configure_approve_case(
+    module: ModuleType,
+    responses: dict[str, object],
+    updated_on: str,
+    resolution: str | None,
+) -> None:
+    configure_collect_responses(
+        module,
+        responses,
+        [my_thread_resolved_at(updated_on)],
+        [activity_update(MY_LAST_COMMENT, BASE_HASH)],
+        BASE_HASH,
+    )
+    responses[thread_url()] = {
+        RESOLUTION_KEY: resolution,
+        UPDATED_ON_KEY: updated_on,
+    }
+
+
+def approve_ids(module: ModuleType) -> list[int]:
+    return [row["id"] for row in module.collect([REPO], MY_UUID)["approve"]]
+
+
+def test_reopened_thread_keeps_pr_out_of_approve(bb_sweep: Harness) -> None:
+    module, responses, _, _ = bb_sweep
+    configure_approve_case(module, responses, RESOLVED_TIME, RESOLVED_VALUE)
+    assert approve_ids(module) == [PR_ID]
+
+    configure_approve_case(module, responses, REOPENED_TIME, None)
+
+    assert approve_ids(module) == []
+
+
+def test_unchanged_resolved_thread_is_not_fetched_again(
+    bb_sweep: Harness,
+) -> None:
+    module, responses, _, requested = bb_sweep
+    configure_approve_case(module, responses, RESOLVED_TIME, RESOLVED_VALUE)
+
+    module.collect([REPO], MY_UUID)
+    module.collect([REPO], MY_UUID)
+
+    assert requested.count(thread_url()) == 1
+
+
+def test_resolved_cache_round_trips_and_drops_legacy_id_list(
+    bb_sweep: Harness,
+) -> None:
+    module, _, _, _ = bb_sweep
+    module.save_resolved({ROOT_COMMENT_ID: RESOLVED_TIME})
+    assert module.load_resolved() == {ROOT_COMMENT_ID: RESOLVED_TIME}
+
+    Path(module.RESOLVED_CACHE).write_text(json.dumps([ROOT_COMMENT_ID]))
+
+    assert module.load_resolved() == {}

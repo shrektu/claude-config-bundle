@@ -391,8 +391,8 @@ expect_allow(edit(os.path.join(zephyr, "tests/main_test.c")),
 expect_allow(edit(os.path.join(bare, "src/main.c")),
              "tdd-guard-tests-lookaside: no marker anywhere is still not gated")
 
-REAL_PROBE_CANDIDATES = ("device-sw1191/app.py", "device-sw86/app.py", "device-dispense/app.py",
-                         "device-rs485/app.py")
+REAL_PROBE_CANDIDATES = ("vmc-sw1191/app.py", "vmc-sw86/app.py", "vmc-dispense/app.py",
+                         "vmc-rs485/app.py")
 DEFAULT_PROJECTS_ROOT = "__HOME__/projects"
 real_probe = next((os.path.join(DEFAULT_PROJECTS_ROOT, candidate) for candidate in REAL_PROBE_CANDIDATES
                    if os.path.isfile(os.path.join(DEFAULT_PROJECTS_ROOT, candidate))), None)

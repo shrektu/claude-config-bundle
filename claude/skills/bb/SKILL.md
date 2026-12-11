@@ -11,9 +11,12 @@ description: Work mode only (skip where CLAUDE_MODE=personal). Bitbucket sweep �
 - Whose PRs you may change: CLAUDE.md PR OWNERSHIP. Every other PR gets only the § 2 review; a ping
   or fix request there goes to the report.
 - `~/.claude/bin/bb-sweep`: read-only scan, ~2 min; `--repos a,b`, `--json`. Sections `mine`, `review`,
-  `replies`, `approve`; `[bot]` = CodeRabbit (posts as Jenkins). It writes only through `resolve <repo>
-  <pr> <id...>` (`resolve --answered`: answered bot threads on Sebastian's PRs, in bulk). A closing line
-  **UWAGA … nie dało się w pełni sprawdzić** → rerun those repos with `--repos` before any vote or resolve.
+  `replies`, `approve`; `[bot]` = CodeRabbit (posts as Jenkins). A closing line **UWAGA … nie dało się
+  w pełni sprawdzić** → rerun those repos with `--repos` before any vote.
+- **Never resolve any thread** — not a human's, not the bot's, not Sebastian's own, on any PR (Sebastian,
+  2026-11-30). The bot resolves its own threads; people resolve theirs. `bb-sweep resolve` /
+  `resolve --answered` are never run, and no agent prompt may ask for a resolve. Where this skill says a
+  thread is "closed", it means only that it needs nothing more from you; it stays as it is.
 - In parallel: `bb-sweep harvest` (others' threads on Sebastian's open and merged PRs not yet made into
   habits). Assess each per § 1 "Habit" and mark every shown thread, including those handled in § 1:
   `bb-sweep harvest-mark <repo> <pr> <thread-id...>`, one call per PR. `bb-sweep harvest-done` (moves the
@@ -25,7 +28,8 @@ description: Work mode only (skip where CLAUDE_MODE=personal). Bitbucket sweep �
 ## Writing (everything you publish)
 
 - Footer: CLAUDE.md, AI footer; no header. Labels and one-sentence replies you write yourself; longer
-  text → `writer` mode `publish` (kind `review_comment` for comments and replies, `pr_description`).
+  text → `writer` mode `publish` (kind `review_comment` for comments and replies, `pr_description`);
+  `writer` also posts them (`approved: yes` in the spawn, only for the PRs and threads § 0 allows).
 - Short, a hard rule:
   - clean-code remark: a ~5-word label ("magic string", "zduplikowana logika — jest `X`", "surowy dict —
     użyj modelu", "martwy kod", "`Any` — typ jest znany", "da się prościej: early return", "niespójne z
@@ -43,17 +47,19 @@ description: Work mode only (skip where CLAUDE_MODE=personal). Bitbucket sweep �
 
 Every thread without his reply: reproduce first (open file:line, run the test or command), then decide.
 
-- **valid** → fix it per its class in CLAUDE.md (XS yourself, otherwise `implementer`; that class's TDD
+- **valid** → fix it per its class in CLAUDE.md (behaviour through `implementer`, XS too; cleanliness remarks through `cleanup`; that class's TDD
   ladder and review set before the push). The fix goes to the owner branch: in a PR stack, a remark on an
   inherited file is fixed in the lowest PR that changes it, then merged up the stack. Land it as `git
   commit --fixup` + autosquash + `--force-with-lease`; the reply gives the post-autosquash SHA and branch.
+  On a `hotfix/*` PR: a new commit, push without force, and not at all without Sebastian once its RC tag
+  or a QA approve is there (the push drops the approvals and the QA status).
 - **invalid or a deliberate trade-off** → no code change; reply with evidence (file:line, test result,
   a doc quote).
 - Product, contract and architecture decisions are Sebastian's: never settle or ask about them in the
   thread; list them in the report (repo, PR, thread link, what is to decide).
 - One reply per thread.
-- Resolve a `[bot]` thread only after the fix is pushed or a reasoned rejection is posted. Never resolve a
-  human's thread.
+- Never resolve a thread (§ 0), the bot's included: after the fix is pushed or the reasoned reply is
+  posted, the bot resolves its own thread and people resolve theirs.
 
 **Habit.** Each remark judged valid goes through the `review` skill's "Habits" step (ref
 `<repo>#<pr>/<thread-id>`, reviewer = its author); an invalid one never does.
@@ -64,7 +70,7 @@ Every thread without his reply: reproduce first (open file:line, run the test or
 Review the whole diff by this section (not the `review` skill); vote `approve` or `request-changes`,
 never neither.
 
-**Scope source.** `getJiraIssue` on the ID in the title (`[TICKET-1274] …`) and on its epic (content,
+**Scope source.** `getJiraIssue` on the ID in the title (`[SW-1274] …`) and on its epic (content,
 acceptance criteria), plus the PR `description` (`GET …/pullrequests/<id>`). Compare the code with both:
 - **missing**: an item of the task or criteria not in the code;
 - **excess**: a change the task did not ask for (other modules or endpoints, replaced defaults, a side
@@ -79,7 +85,7 @@ acceptance criteria), plus the PR `description` (`GET …/pullrequests/<id>`). C
 - A bug in excess code is still a bug.
 
 **Reading.** In a scratchpad worktree (`git fetch` the PR branch), with `~/.claude/bin/habits list --repo
-<worktree> --max-chars 20000`. No typecheck, no lint-strict: judge correctness by reading the code on
+<worktree> --max-chars 20000`. No typecheck, no aislop: judge correctness by reading the code on
 both sides of the diff. Tests and CI are out of scope: no runs, no CI reads, no remarks.
 
 **Static analysis** (every review), directly, not through verify:
@@ -118,7 +124,7 @@ is open; non-blocking ones never hold back `approve`.
 | Remark | Blocks | Closed by |
 |---|---|---|
 | Bug, logic, architecture, edge case (wrong value, data loss, exception, regression against `origin/<target branch>`, validation hole) | yes | a fix, or the author's argument that you verified in the code. "Tak ma być", "zamierzone", "działa od lat", "jest dobrze", a meme: no |
-| Behaviour change the author confirms in a comment as intended (a product or contract decision, not a bug) | yes | that confirmation, silent resolve. "Intended" on a shown bug is not a decision |
+| Behaviour change the author confirms in a comment as intended (a product or contract decision, not a bug) | yes | that confirmation, no reply. "Intended" on a shown bug is not a decision |
 | Style and clean code, any weight (including style habits) | yes | a fix or a substantive argument verified in the code ("taka konwencja w projekcie" → grep the repo). "Tak ma być", "jest dobrze", "lepiej żeby została", "nie trzeba", a meme: no |
 | A number in `sleep`/`delay_ms`/`k_sleep`/`setTimeout`… without a constant or a "why" comment | yes | a constant or an explanatory comment |
 | Scope reminder | no | a fix, or the author confirming the deviation |
@@ -175,15 +181,15 @@ already posted one); they never block. Both use the image
 
       🤖 Wygenerowane przez <model>
 
-**`replies`**: judge each reply by the table. Resolve is silent (`bb-sweep resolve <repo> <pr> <id>`, no
-reply), except when conceding: one sentence "Racja — <evidence>" first.
-- Fixed, verified in the code ("Done" is not evidence) → resolve; if the vote hung only on those blockers,
-  switch to `approve`.
-- The author confirms a scope deviation or an intended behaviour change → resolve; do not dig into the
-  decision's source.
+**`replies`**: judge each reply by the table. A thread that is settled gets no reply and is NOT resolved
+(§ 0), except when conceding: one sentence "Racja — <evidence>".
+- Fixed, verified in the code ("Done" is not evidence) → settled, no reply; if the vote hung only on
+  those blockers, switch to `approve`.
+- The author confirms a scope deviation or an intended behaviour change → settled, no reply; do not dig
+  into the decision's source.
 - Counter-argument (bug, logic, style) → verify it first: behaviour on the target (`git show
   origin/<target branch>:<file>`), history (`git log`, `git show <sha>`), library source, a repo grep for
-  "that's the convention". It holds → "Racja — <file:line or commit>" and resolve; conceding is mandatory,
+  "that's the convention". It holds → "Racja — <file:line or commit>", no resolve; conceding is mandatory,
   never keep a thread on principle. It does not → reply with evidence (file:line, commit, comparison with
   the target branch), thread open, vote `request-changes`.
 - No argument against a bug or style remark ("tak ma być", "jest dobrze", "lepiej żeby została", "nie
@@ -204,7 +210,7 @@ last entry; it does not list other people's comments outside your threads, such 
 listed PR read every comment since your last entry and compare `source.commit.hash` with the commit you
 reviewed.
 - Split a collective comment into points, map each to your thread and handle it as if answered there:
-  verify in the code → silent resolve, or one sentence IN THAT thread on what is missing.
+  verify in the code → settled (no reply, no resolve), or one sentence IN THAT thread on what is missing.
 - Points matching none of your remarks (new changes, workarounds of your decisions) → review them like
   any code change.
 - Your remark in neither the collective comment nor the code stays open, with no reply under the
@@ -267,7 +273,7 @@ Per PR with a pushed fix: a `review`-skill status. Then one list: fixes (SHA + b
 and why; votes (where, which); closed threads; what you wait for from people; drafts skipped; decisions
 you asked authors about (repo, PR, thread link, what you asked); scope reminders left and those closed
 after "intended"; each style remark's internal weight; authors' counter-arguments you verified and the
-result (held → "Racja" and resolve, with evidence; did not → your reply with evidence, thread open);
+result (held → "Racja", with evidence; did not → your reply with evidence, thread open);
 your replies in other reviewers' discussions (thread link, the point and its source);
 decisions on Sebastian's PRs waiting for him (§ 1); the habits line per reviewed PR; new and bumped
 habits (id, rule, source), so he can `habits drop <id>`.

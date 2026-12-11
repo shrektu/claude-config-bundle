@@ -27,9 +27,9 @@ EXIT_USAGE = 2
 FIRST_ID = "H001"
 SECOND_ID = "H002"
 UNKNOWN_ID = "H999"
-REF_A = "device-service#12/345"
-REF_B = "device-service#12/346"
-REF_C = "device-service#13/400"
+REF_A = "vmc-service#12/345"
+REF_B = "vmc-service#12/346"
+REF_C = "vmc-service#13/400"
 REVIEWER = "Anna"
 OTHER_REVIEWER = "Piotr"
 DAY_ONE = "2026-09-01"
@@ -39,9 +39,9 @@ WHY = "os.path is legacy"
 GLOBAL = "global"
 PYTHON = "python"
 TYPESCRIPT = "typescript"
-MY_REPO_SCOPE = "repo:acme/device-service"
-OTHER_REPO_SCOPE = "repo:acme/other"
-ORIGIN_URL = "git@bitbucket.org:acme/device-service.git"
+MY_REPO_SCOPE = "repo:bilmac/vmc-service"
+OTHER_REPO_SCOPE = "repo:bilmac/other"
+ORIGIN_URL = "git@bitbucket.org:bilmac/vmc-service.git"
 HEADER_PREFIX = "Nawyki z review"
 MORE_MARKER = "more: habits list --all"
 CORRUPT_CONTENT = b'{"version": 1, "habits": [ broken'
@@ -421,26 +421,26 @@ def make_habit(
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("git@bitbucket.org:acme/device-service.git", "acme/device-service"),
-        ("git@bitbucket.org:acme/device-service", "acme/device-service"),
+        ("git@bitbucket.org:bilmac/vmc-service.git", "bilmac/vmc-service"),
+        ("git@bitbucket.org:bilmac/vmc-service", "bilmac/vmc-service"),
         (
-            "https://seb@bitbucket.org/acme/device-service.git",
-            "acme/device-service",
+            "https://seb@bitbucket.org/bilmac/vmc-service.git",
+            "bilmac/vmc-service",
         ),
-        ("https://bitbucket.org/acme/device-service", "acme/device-service"),
-        ("ssh://git@bitbucket.org/acme/device-service", "acme/device-service"),
+        ("https://bitbucket.org/bilmac/vmc-service", "bilmac/vmc-service"),
+        ("ssh://git@bitbucket.org/bilmac/vmc-service", "bilmac/vmc-service"),
         (
-            "ssh://git@bitbucket.org:22/acme/device-service.git",
-            "acme/device-service",
+            "ssh://git@bitbucket.org:22/bilmac/vmc-service.git",
+            "bilmac/vmc-service",
         ),
         (
-            "https://bitbucket.org/acme/device-service.git/\n",
-            "acme/device-service",
+            "https://bitbucket.org/bilmac/vmc-service.git/\n",
+            "bilmac/vmc-service",
         ),
         ("", None),
-        ("device-service", None),
-        ("git@bitbucket.org:device-service.git", None),
-        ("https://bitbucket.org/acme/.git", None),
+        ("vmc-service", None),
+        ("git@bitbucket.org:vmc-service.git", None),
+        ("https://bitbucket.org/bilmac/.git", None),
     ],
 )
 def test_parse_remote_slug(url: str, expected: str) -> None:
@@ -457,7 +457,7 @@ def test_validate_scope_accepts_known_scopes(habits: ModuleType, scope: str):
 
 @pytest.mark.parametrize(
     "scope",
-    ["rust", "Global", "repo:", "repo:acme", "repo:a/b/c", "repo:a /b"],
+    ["rust", "Global", "repo:", "repo:bilmac", "repo:a/b/c", "repo:a /b"],
 )
 def test_validate_scope_rejects_unknown_scopes(habits: ModuleType, scope: str):
     with pytest.raises(habits.argparse.ArgumentTypeError):

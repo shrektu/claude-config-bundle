@@ -2,7 +2,7 @@
 """Standards gate: run lint-strict before a commit and before a stop.
 
 PreToolUse on Bash denies a ``git commit`` whose recorded changes carry
-norm violations; SubagentStop sends an implementer back to work while
+norm violations; SubagentStop sends a cleanup agent back to work while
 lint-strict still reports violations, at most ``MAX_BLOCKS`` times.
 """
 
@@ -46,7 +46,7 @@ STAGED_FLAG = "--staged"
 TRACKED_FLAG = "--tracked"
 PATHS_FLAG = "--paths"
 
-IMPLEMENTER = "implementer"
+CLEANUP = "cleanup"
 BASH_TOOL = "Bash"
 EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
 PATH_KEYS = ("file_path", "notebook_path")
@@ -1032,9 +1032,9 @@ def capped(report: str) -> str:
     return NEWLINE.join(report.splitlines()[:MAX_REPORT_LINES])
 
 
-def nudge_implementer(payload: HookPayload) -> int:
-    """Send an implementer back while lint-strict reports violations."""
-    if payload.agent_type is not None and payload.agent_type != IMPLEMENTER:
+def nudge_cleanup(payload: HookPayload) -> int:
+    """Send a cleanup agent back while lint-strict reports violations."""
+    if payload.agent_type is not None and payload.agent_type != CLEANUP:
         return EXIT_PASS
     state = state_path(payload)
     blocks = read_blocks(state)
@@ -1061,7 +1061,7 @@ def dispatch(payload: HookPayload) -> int:
             gate_commit(payload)
             return EXIT_PASS
         case HookEvent.SUBAGENT_STOP:
-            return nudge_implementer(payload)
+            return nudge_cleanup(payload)
         case _:
             return EXIT_PASS
 

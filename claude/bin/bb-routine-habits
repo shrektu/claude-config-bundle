@@ -8,7 +8,7 @@ BLOCK_START = "=== NAWYKI ==="
 BLOCK_END = "=== KONIEC NAWYKÓW ==="
 HEADER = (
     "Stan z {day}, {count} reguł. Zakres: [global] — każde repo; [python]/[typescript]/[c] — "
-    "repo z plikami w tym języku; [repo:acme/<nazwa>] — tylko to repo."
+    "repo z plikami w tym języku; [repo:bilmac/<nazwa>] — tylko to repo."
 )
 
 

@@ -571,7 +571,7 @@ def stop_payload(
 ) -> dict[str, object]:
     payload: dict[str, object] = {
         "hook_event_name": "SubagentStop",
-        "agent_type": "implementer",
+        "agent_type": "cleanup",
         "agent_id": agent_id,
         "agent_transcript_path": str(write_transcript(env, "t.jsonl")),
         "transcript_path": "/nonexistent/main.jsonl",
@@ -613,6 +613,10 @@ def check_stop_variants(env: Env) -> None:
         stop_payload(env, "agent-e", agent_type="Explore"), FAKE_EXIT="1"
     )
     env.check("explore ignored", out.rc == 0 and not out.calls, out.calls)
+    out = env.run(
+        stop_payload(env, "agent-i", agent_type="implementer"), FAKE_EXIT="1"
+    )
+    env.check("implementer not nudged", out.rc == 0 and not out.calls, out.calls)
     out = env.run(stop_payload(env, "agent-c"), FAKE_EXIT="0")
     env.check(
         "clean stop",

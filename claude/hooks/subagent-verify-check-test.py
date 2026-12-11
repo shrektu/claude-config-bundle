@@ -207,6 +207,14 @@ with tempfile.TemporaryDirectory() as base:
     check("implementer edit then verify allows", rc == 0 and not out and not err,
           f"rc={rc} out={out[:80]!r} err={err[:160]!r}")
 
+    rc, out, err = run(payload_for(base, dirty, agent_id="cleanup-dirty", agent_type="cleanup"))
+    check("cleanup edit without verify blocks", rc == 2 and REASON_MARK in err and out == "",
+          f"rc={rc} out={out[:80]!r} err={err[:160]!r}")
+    rc, out, err = run(payload_for(base, allow_cases["edit then verify"], agent_id="cleanup-verified",
+                                    agent_type="cleanup"))
+    check("cleanup edit then verify allows", rc == 0 and not out and not err,
+          f"rc={rc} out={out[:80]!r} err={err[:160]!r}")
+
     rc, out, err = run(payload_for(base, dirty, agent_id="fallback-agent", scratchpad_dir="/nonexistent-dir-xyz"))
     check("missing scratchpad_dir still blocks once", rc == 2 and REASON_MARK in err, f"rc={rc} err={err[:120]!r}")
     try:

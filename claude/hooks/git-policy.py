@@ -38,21 +38,52 @@ WORK_BRANCH_PREFIXES = ("feature/", "bugfix/", "hotfix/", "test/")
 WORK_BRANCH_HINT = "feature/*, bugfix/*, hotfix/*, test/*"
 EPIC_BRANCH_PREFIX = "epic/"
 EPIC_HINT = (
-    " On `epic/*` only these are allowed: creating it from develop, "
-    "`git merge develop` (with the commit that concludes it) and "
+    " On `epic/*` only these are allowed: creating it from develop (or, "
+    "after Bitbucket deleted it at the epic PR merge, from the tested RC "
+    "tag), `git merge develop` (with the commit that concludes it) and "
     "`git push` without force; task code lands there only through "
     "merged `feature/*` PRs."
+)
+HOTFIX_BRANCH_PREFIX = "hotfix/"
+HOTFIX_HINT = (
+    " On `hotfix/*` push only without force; squash fixups before the "
+    'first push, later fixes go as new commits; after "Into RC" or QA '
+    "approve ask the user before any push."
 )
 DEVELOP_BRANCH = "develop"
 MERGE_HEAD_FILE = "MERGE_HEAD"
 MERGE_FLOW_EVENTS = {"--abort", "--continue", "--quit"}
-FORCE_PUSH_EVENTS = {
-    "-f",
+DANGEROUS_PUSH_LONG_OPTS = (
     "--force",
     "--force-with-lease",
     "--force-if-includes",
-}
-FORCE_REFSPEC_PREFIX = "+"
+    "--mirror",
+    "--delete",
+    "--prune",
+)
+DANGEROUS_PUSH_SHORT_OPTS = ("-f", "-d")
+BROAD_PUSH_LONG_OPTS = ("--all", "--branches", "--mirror")
+DANGEROUS_REFSPEC_PREFIXES = ("+", ":")
+BROAD_REFSPECS = (":", "+:")
+REMOTE_SETTING_KEY = re.compile(
+    r"(?i:remote)\.(?P<remote>.+)\.(?P<variable>(?i:push|mirror))"
+)
+PUSH_CONFIG_PATTERN = r"^(remote\..*\.(push|mirror)|push\.default)$"
+PUSH_DEFAULT_KEY = "push.default"
+PUSH_DEFAULT_MATCHING = "matching"
+PUSH_VARIABLE = "push"
+MIRROR_VARIABLE = "mirror"
+TRUE_VALUES = frozenset({"", "true", "yes", "on", "1"})
+INLINE_CONFIG_OPT = "-c"
+CONFIG_ENV_OPT = "--config-env"
+PROTECTED_PREFIXES = (HOTFIX_BRANCH_PREFIX, EPIC_BRANCH_PREFIX)
+PROTECTED_HINTS = (
+    (HOTFIX_BRANCH_PREFIX, HOTFIX_HINT),
+    (EPIC_BRANCH_PREFIX, EPIC_HINT),
+)
+REFSPEC_GLOB = "*"
+MIN_EXPLICIT_REFSPEC_ARGS = 2
+UNRESOLVED_BRANCHES = "branches it cannot resolve"
 REFS_HEADS = "refs/heads/"
 REFS_REMOTES = "refs/remotes/"
 GIT_TIMEOUT_S = 2
@@ -138,10 +169,26 @@ NOTES_WRITE_SUBS = {"add", "append", "remove"}
 HINT = " If this really has to land there, say so and let the user decide how (their own commit, a PR, a cherry-pick)."
 
 
+class RemoteSetting(NamedTuple):
+    """A remote.<name>.push or remote.<name>.mirror config value."""
+
+    remote: str
+    variable: str
+    value: str | None
+
+
+class PushConfig(NamedTuple):
+    """The remote push settings and push.default in effect."""
+
+    settings: list[RemoteSetting]
+    push_default: str | None
+
+
 class GitOpts(NamedTuple):
     directory: str
     git_dir: str
     work_tree: str
+    remote_settings: tuple[RemoteSetting, ...] = ()
 
 
 class GitCall(NamedTuple):
@@ -155,7 +202,8 @@ class Parsed(NamedTuple):
     positional: tuple
     values: tuple
 
-    def has(self, *names):
+    def has(self, *names: str) -> bool:
+        """Tell whether any of the options was given."""
         return any(ev in names for ev in self.events)
 
     def count(self, *names):
@@ -548,6 +596,7 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
     if prog != "git":
         return [], cwd
     directory, git_dir, work_tree = cwd, "", ""
+    settings: list[RemoteSetting] = []
     aliases = dict(inline)
     j = i + 1
     while j < len(tokens) and tokens[j].startswith("-"):
@@ -568,10 +617,14 @@ def analyze(tokens, cwd, depth, inline=None, alias_depth=0):
             alias_name, _, expansion = value[len(ALIAS_PREFIX):].partition("=")
             if alias_name and expansion:
                 aliases[alias_name] = expansion
+        elif name in (INLINE_CONFIG_OPT, CONFIG_ENV_OPT) and value:
+            settings.extend(
+                inline_settings(value, from_env=name == CONFIG_ENV_OPT)
+            )
         j += step
     if j >= len(tokens):
         return [], cwd
-    opts = GitOpts(directory, git_dir, work_tree)
+    opts = GitOpts(directory, git_dir, work_tree, tuple(settings))
     sub = tokens[j]
     if sub not in KNOWN_SUBCOMMANDS:
         expansion = aliases.get(sub) or alias_expansion(opts, sub)
@@ -731,7 +784,7 @@ def is_work_branch(name):
     return bool(name) and name.startswith(WORK_BRANCH_PREFIXES)
 
 
-def git_output(opts, *args):
+def git_output(opts: GitOpts, *args: str) -> str | None:
     """Runs git with the same repository selection the inspected command uses."""
     command = ["git", "-C", opts.directory]
     if opts.git_dir:
@@ -831,12 +884,145 @@ def merges_only_develop(
     )
 
 
-def pushes_without_force(parsed: Parsed) -> bool:
-    """Tell whether the push is free of any force option."""
-    if parsed.has(*FORCE_PUSH_EVENTS):
-        return False
-    return not any(
-        ref.startswith(FORCE_REFSPEC_PREFIX) for ref in parsed.positional
+def is_dangerous_option(event: str) -> bool:
+    """Tell whether a push option is, or abbreviates, a dangerous option."""
+    return is_option_of(
+        event, DANGEROUS_PUSH_LONG_OPTS, DANGEROUS_PUSH_SHORT_OPTS
+    )
+
+
+def is_option_of(
+    event: str, long_opts: tuple[str, ...], short_opts: tuple[str, ...] = ()
+) -> bool:
+    """Tell whether an option is, or abbreviates, one of the options."""
+    if event in short_opts:
+        return True
+    return event.startswith("--") and any(
+        option.startswith(event) for option in long_opts
+    )
+
+
+def remote_setting(key: str, value: str | None) -> RemoteSetting | None:
+    """Return the remote push or mirror setting a config key names."""
+    match = REMOTE_SETTING_KEY.fullmatch(key)
+    if match is None:
+        return None
+    return RemoteSetting(match["remote"], match["variable"].lower(), value)
+
+
+def inline_settings(value: str, *, from_env: bool) -> list[RemoteSetting]:
+    """Return the remote setting given by a global -c or --config-env."""
+    key, _, setting = value.partition("=")
+    found = remote_setting(key, None if from_env else setting)
+    return [found] if found else []
+
+
+def push_config(opts: GitOpts) -> PushConfig:
+    """Return the inline and repository push settings and push.default."""
+    settings = list(opts.remote_settings)
+    push_default = None
+    configured = git_output(
+        opts, "config", "--get-regexp", PUSH_CONFIG_PATTERN
+    )
+    for line in (configured or "").splitlines():
+        key, _, value = line.partition(" ")
+        if key.lower() == PUSH_DEFAULT_KEY:
+            push_default = value.lower()
+        elif found := remote_setting(key, value):
+            settings.append(found)
+    return PushConfig(settings, push_default)
+
+
+def setting_forces(setting: RemoteSetting) -> bool:
+    """Tell whether a remote setting forces the push it applies to."""
+    if setting.value is None:
+        return True
+    if setting.variable == MIRROR_VARIABLE:
+        return setting.value.lower() in TRUE_VALUES
+    return setting.value.startswith(DANGEROUS_REFSPEC_PREFIXES)
+
+
+def push_is_dangerous(parsed: Parsed, settings: list[RemoteSetting]) -> bool:
+    """Tell whether a push may force, delete or prune refs."""
+    return (
+        any(is_dangerous_option(event) for event in parsed.events)
+        or any(
+            arg.startswith(DANGEROUS_REFSPEC_PREFIXES)
+            for arg in parsed.positional
+        )
+        or any(setting_forces(setting) for setting in settings)
+    )
+
+
+def push_is_broad(
+    parsed: Parsed, settings: list[RemoteSetting], push_default: str | None
+) -> bool:
+    """Tell whether a push may update branches it does not name."""
+    explicit = len(parsed.positional) >= MIN_EXPLICIT_REFSPEC_ARGS
+    return (
+        any(
+            is_option_of(event, BROAD_PUSH_LONG_OPTS)
+            for event in parsed.events
+        )
+        or any(
+            arg in BROAD_REFSPECS or REFSPEC_GLOB in arg
+            for arg in parsed.positional
+        )
+        or any(
+            setting.variable == PUSH_VARIABLE or setting_forces(setting)
+            for setting in settings
+        )
+        or (not explicit and push_default == PUSH_DEFAULT_MATCHING)
+    )
+
+
+def protected_name(call: GitCall, current: str | None) -> str | None:
+    """Return the protected branch or argument a push names, if any."""
+    if current and current.startswith(PROTECTED_PREFIXES):
+        return current
+    return next(
+        (
+            arg
+            for arg in call.args
+            if any(prefix in arg for prefix in PROTECTED_PREFIXES)
+        ),
+        None,
+    )
+
+
+def push_touches_protected(
+    call: GitCall,
+    parsed: Parsed,
+    settings: list[RemoteSetting],
+    current: str | None,
+    push_default: str | None,
+) -> bool:
+    """Tell whether a push may update a hotfix or epic branch."""
+    return protected_name(call, current) is not None or push_is_broad(
+        parsed, settings, push_default
+    )
+
+
+def push_verdict(
+    call: GitCall, action: str, parsed: Parsed, current: str | None
+) -> str | None:
+    """Return the denial for a dangerous push that may hit hotfix or epic."""
+    config = push_config(call.opts)
+    if not push_is_dangerous(parsed, config.settings):
+        return None
+    if not push_touches_protected(
+        call, parsed, config.settings, current, config.push_default
+    ):
+        return None
+    name = protected_name(call, current)
+    hint = "".join(
+        text for prefix, text in PROTECTED_HINTS if prefix in (name or "")
+    ) or "".join(text for _, text in PROTECTED_HINTS)
+    target = f"`{name}`" if name else UNRESOLVED_BRANCHES
+    return (
+        f"`git {call.sub}` {action} {target} with force, delete or prune, "
+        "but hotfix and epic branches are shared: other PRs target them "
+        f"and an RC tag sits on them.{hint}"
     )
 
 
@@ -847,7 +1033,7 @@ def epic_allows(call: GitCall, parsed: Parsed, state: RepoState) -> bool:
     if call.sub == "commit":
         return concludes_develop_merge(call, state)
     if call.sub == "push":
-        return pushes_without_force(parsed)
+        return True
     return False
 
 
@@ -880,6 +1066,12 @@ def branch_verdict(call: GitCall, action: str, parsed: Parsed) -> str | None:
     state = repo_state(call.opts)
     if state is None:
         return None
+    if call.sub == "push":
+        reason = push_verdict(
+            call, action, parsed, state.rebase_head or state.branch
+        )
+        if reason:
+            return reason
     if state.rebase_head:
         return rebase_verdict(call, action, state)
     if state.branch is None:

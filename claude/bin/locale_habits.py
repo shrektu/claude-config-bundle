@@ -23,7 +23,7 @@ REQUIRED_FORMS = {
     ENGLISH: frozenset({"one", "other"}),
 }
 AUTOMAT_REPOS = frozenset(
-    {"acme/web-ui", "acme/service-menu-ui"}
+    {"bilmac/exa22-cloud-new-ui", "bilmac/clk02-service-menu-ui-v2"}
 )
 JSON_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+')
 NEWLINE_PATTERN = "\n"

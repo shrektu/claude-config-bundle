@@ -173,10 +173,10 @@ allow = [
     ({"tool_name": "Bash", "tool_input": {"command": "ls"}, "transcript_path": MAIN}, "other tools untouched"),
     ({"tool_name": "Agent", "transcript_path": MAIN}, "agent spawns untouched"),
 ]
-allow.append(
+deny.append(
     (
         {"tool_name": CODEX, "transcript_path": SUB, "agent_type": PLAN_GATE},
-        "plan-gate-runner on its own subagent transcript",
+        "the archived plan-gate-runner is no relay any more",
     )
 )
 garbage = ["", "null", "[]", "{", '{"tool_name": 42}', '{"tool_name": null}', '{"tool_name": "' + CODEX + '", "transcript_path": 7}']
@@ -227,11 +227,11 @@ rc, out, err = run({"tool_name": CODEX, "transcript_path": MAIN})
 reason = ""
 if out.strip():
     reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
-needles = ["gpt-6.1-sol medium", "plan-gate-runner", "Gemini first"]
+needles = ["gpt-6.2-sol medium", "codex-runner"]
 missing = [needle for needle in needles if needle not in reason]
 stale = [
     word
-    for word in ("gpt-6-astra", STRONG, "Argon", "Flash", "gpt-6.1-sol high,")
+    for word in ("gpt-6-astra", STRONG, "Argon", "Flash", "gpt-6.1-sol", "plan-gate-runner", "Gemini first")
     if word in reason
 ]
 if missing or stale:

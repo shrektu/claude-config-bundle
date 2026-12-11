@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse(Agent|Task) hook: an implementer may only be spawned with a complete delegation prompt."""
+"""PreToolUse(Agent|Task) hook: implementer and cleanup need complete prompts; archived agents are denied."""
 
 import json
 import os
@@ -8,6 +8,17 @@ import sys
 from typing import Callable, NamedTuple
 
 IMPLEMENTER_TYPES = ("implementer",)
+CLEANUP_AGENT = "cleanup"
+ARCHIVED_AGENTS = {
+    "gemini-planner-runner": "Opus writes the plan itself (flow v3)",
+    "plan-gate-runner": "there is no plan gate in flow v3",
+    "gemini-review-runner": "`codex-runner` (personal mode: `reviewer-opus`)",
+    "opencode-runner": "`scout` for searches, `implementer` for code",
+}
+ARCHIVED_REASON = (
+    "`{agent}` is archived in flow v3; use {replacement} "
+    "(see the `delegate` and `review` skills)."
+)
 ACCEPTANCE_MARKERS = ("acceptance_criteria", "acceptance criteria")
 VERIFY_MARKER = "verify --"
 REPO_BOUNDARY_MARKERS = (
@@ -26,13 +37,15 @@ CODEX_AGENT = "codex-runner"
 CODEX_OFF_REASON = (
     "Personal mode (CLAUDE_MODE=personal): Codex is off, skip the Codex slot. "
     f"`{CODEX_AGENT}` is not spawned and nothing is spawned in its place; "
-    "the final review set is `reviewer-opus` + `gemini-review-runner` "
-    "(class S: `gemini-review-runner` alone)."
+    "the final review is `reviewer-opus` alone."
 )
 REUSE_LINE_RE = re.compile(r"^\s*reuse\b", re.IGNORECASE | re.MULTILINE)
 FIX_ROUND_LINE_RE = re.compile(r"^\s*findings\b", re.IGNORECASE | re.MULTILINE)
 GIT_SAFETY_MARKER = "Never revert or discard changes you did not make"
 CLASS_MARKERS = (
+    "class\nxs",
+    "class: xs",
+    "class xs",
     "class\ns",
     "class\nm",
     "class\nl",
@@ -114,7 +127,7 @@ REQUIREMENTS = (
         lambda text: _has_any(text, PHASE_MARKERS) or _is_fix_round(text),
     ),
     Requirement(
-        "the task `class` (S, M, L or XL), which sets the TDD ladder "
+        "the task `class` (XS, S, M, L or XL), which sets the TDD ladder "
         "the implementer works",
         lambda text: _has_any(text, CLASS_MARKERS) or _is_fix_round(text),
     ),
@@ -126,10 +139,23 @@ REQUIREMENTS = (
     ),
 )
 
+CLEANUP_REQUIREMENTS = (
+    Requirement(
+        "a `findings:` list of what to fix (gate output, aislop, "
+        "habits, cleanliness findings)",
+        lambda text: _is_fix_round(text),
+    ),
+    Requirement(
+        "the absolute repo path, so the cleanup agent does not guess "
+        "where the code lives",
+        lambda text: bool(ABSOLUTE_PATH_RE.search(text)),
+    ),
+)
+
 BARE_MODEL_REASON = (
     "a bare `model` without `subagent_type` loses the agent contract "
     "and its reasoning effort. Implementation goes to `implementer` "
-    "(Sonnet 5.5, effort medium) instead — see the `delegate` skill."
+    "(DeepSeek Flash via opencode) instead — see the `delegate` skill."
 )
 
 
@@ -198,12 +224,21 @@ def main():
             return
         if agent == CODEX_AGENT and personal_mode():
             deny(CODEX_OFF_REASON)
-        if agent not in IMPLEMENTER_TYPES:
+        if agent in ARCHIVED_AGENTS:
+            deny(
+                ARCHIVED_REASON.format(
+                    agent=agent, replacement=ARCHIVED_AGENTS[agent]
+                )
+            )
+        if agent not in IMPLEMENTER_TYPES and agent != CLEANUP_AGENT:
             return
         prompt = tool_input.get("prompt")
         if not isinstance(prompt, str):
             return
-        missing = [req.hint for req in REQUIREMENTS if not req.present(prompt)]
+        requirements = (
+            CLEANUP_REQUIREMENTS if agent == CLEANUP_AGENT else REQUIREMENTS
+        )
+        missing = [req.hint for req in requirements if not req.present(prompt)]
         if missing:
             items = "".join(f"\n  - {hint}" for hint in missing)
             deny(

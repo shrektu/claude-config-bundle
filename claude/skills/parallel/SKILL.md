@@ -6,7 +6,7 @@ description: Independent milestones of an L/XL task in parallel — a separate i
 Independent milestones of one task run at once, each in its own worktree and local sub-branch; dependent
 ones run in order. Only shared resources (§3 below) serialise work.
 
-## 1. The milestone graph — in the plan, before the plan gate
+## 1. The milestone graph — in the plan
 
 Each milestone lists the files it creates or edits, tests included. Edge A → B when:
 
@@ -18,7 +18,7 @@ Each milestone lists the files it creates or edits, tests included. Edge A → B
 
 **Shared files** (a constants module, translation files, an import registry) are declared in the plan;
 parallel milestones only append to them (a constant, a key, an import), any other change is an edge. An
-uncertain edge is an edge. The plan gate gets the graph with the plan.
+uncertain edge is an edge.
 
 ## 2. Forking
 
@@ -70,7 +70,7 @@ remove only test/build products such as `__pycache__`, never `--force`), then
 ## 6. Integration — after the last landing
 
 CLAUDE.md step 8 on the task branch, plus every shared-resource run deferred in §3, one at a time, and the
-acceptance scenario on the landed branch. No review of the whole; a delta trio only on code conflict
+acceptance scenario on the landed branch. No review of the whole; a delta review by `codex-runner` only on code conflict
 resolutions from landing. A regression here: the implementer fixes it in the task branch's checkout
 (SendMessage with the new path, or a fresh spawn), sequentially, with a regression test.
 

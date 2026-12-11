@@ -97,10 +97,10 @@ TRANSLATE_ENTRIES = {
     "bye": "Goodbye",
 }
 TRANSLATE_STRUCTURED = {
-    "translations": {
-        "greeting": "Cześć {{name}}",
-        "bye": "Do widzenia",
-    }
+    "translations": [
+        {"key": "greeting", "text": "Cześć {{name}}"},
+        {"key": "bye", "text": "Do widzenia"},
+    ]
 }
 ARGON_MODEL = "gemini-4-argon-high"
 

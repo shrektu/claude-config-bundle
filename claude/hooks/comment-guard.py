@@ -73,7 +73,7 @@ REASON = (
     "Docstrings are governed by the docstring rule.\n"
     "If a line genuinely cannot be expressed in code (hardware quirk, "
     "protocol constraint), that is a decision for the orchestrator, not the "
-    "implementer: report it instead of writing it. "
+    "implementer or cleanup agent: report it instead of writing it. "
     "Escape hatch: CLAUDE_COMMENT_GUARD=off."
 )
 DOCSTRING_REASON = (

@@ -27,7 +27,9 @@ Limit API to ~1000 żądań/h, więc skan jest oszczędny: moje PR-y biorą się
 workspace, a o otwarte PR-y pytane są tylko repozytoria ruszane w ostatnich 120 dni plus te,
 gdzie już mnie przypisywano (~/.cache/claude-bb/reviewer-repos.json). `--deep` pyta o wszystkie
 repozytoria (wolne, drogie), `--refresh-repos` odświeża listę repozytoriów (7 dni cache),
-a stan `resolution` wątków jest cache'owany w ~/.cache/claude-bb/resolved.json.
+a stan `resolution` wątków jest cache'owany w ~/.cache/claude-bb/resolved.json
+(id wątku -> `updated_on` korzenia, który zmienia się przy zamknięciu
+i ponownym otwarciu wątku).
 Skan wszystkich otwartych PR-ów zużywa wyraźnie więcej żądań niż skan samych przypisanych.
 Nic nie zapisuje do Bitbucketa — tylko czyta.
 """
@@ -81,7 +83,7 @@ from source_lexer import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-WORKSPACE = "acme"
+WORKSPACE = "bilmac"
 API = "https://api.bitbucket.org/2.0/"
 CRED_PATH = os.path.expanduser("~/.config/bitbucket/credentials")
 CACHE_DIR_ENV = "BB_SWEEP_CACHE_DIR"
@@ -296,12 +298,27 @@ def comments(repo: str, pr_id: int) -> list[dict] | None:
         return None
 
 
-RESOLVED_IDS: set[int] = set()
+RESOLVED_AT: dict[int, str] = {}
 
 
-def is_resolved(repo: str, pr_id: int, comment_id: int) -> bool | None:
-    """Listing nie zwraca `resolution` — trzeba dobić pojedynczym GET-em; None = błąd."""
-    if comment_id in RESOLVED_IDS:
+def load_resolved() -> dict[int, str]:
+    """Read the resolved-thread cache, dropping the legacy id-list format."""
+    cached = load_cache(RESOLVED_CACHE, {})
+    if not isinstance(cached, dict):
+        return {}
+    return {int(key): updated_on for key, updated_on in cached.items()}
+
+
+def save_resolved(resolved: dict[int, str]) -> None:
+    """Write the resolved-thread cache keyed by thread id."""
+    save_cache(RESOLVED_CACHE, {str(k): resolved[k] for k in sorted(resolved)})
+
+
+def is_resolved(
+    repo: str, pr_id: int, comment_id: int, updated_on: str
+) -> bool | None:
+    """Return a thread's resolution, cached by its root's updated_on."""
+    if RESOLVED_AT.get(comment_id) == updated_on:
         return True
     try:
         c = get(
@@ -310,8 +327,9 @@ def is_resolved(repo: str, pr_id: int, comment_id: int) -> bool | None:
     except (urllib.error.HTTPError, urllib.error.URLError):
         return None
     if c.get("resolution"):
-        RESOLVED_IDS.add(comment_id)
+        RESOLVED_AT[comment_id] = c.get("updated_on") or updated_on
         return True
+    RESOLVED_AT.pop(comment_id, None)
     return False
 
 
@@ -507,7 +525,9 @@ def collect(
                 mine_to_close = not authored_by_me and i_spoke
                 if last["user"]["uuid"] == uuid and not mine_to_close:
                     continue
-                resolved = is_resolved(repo, pr["id"], rid)
+                resolved = is_resolved(
+                    repo, pr["id"], rid, chain[0]["updated_on"]
+                )
                 if resolved is None:
                     degraded = True
                 elif resolved:
@@ -707,7 +727,8 @@ def answered_bot_threads(repos: list[str] | None, uuid: str) -> list[dict]:
                 continue
             if chain[-1]["user"]["uuid"] != uuid:
                 continue
-            if is_resolved(repo, pr["id"], rid) is not False:
+            resolved = is_resolved(repo, pr["id"], rid, root["updated_on"])
+            if resolved is not False:
                 continue
             out.append(
                 {
@@ -942,7 +963,7 @@ def harvest_pr(
                     for reply in chain[1:]
                     if reply["user"].get("uuid") == uuid
                 ],
-                resolved=is_resolved(repo, pr["id"], rid),
+                resolved=is_resolved(repo, pr["id"], rid, root["updated_on"]),
             )
         )
     return out
@@ -2013,7 +2034,7 @@ def main(argv: list[str]) -> int:
 
     user = me()
     sections_needing_repos = sections & {"review", "replies", "approve"}
-    RESOLVED_IDS.update(load_cache(RESOLVED_CACHE, []))
+    RESOLVED_AT.update(load_resolved())
     if only:
         repos = only
     elif sections_needing_repos:
@@ -2026,7 +2047,7 @@ def main(argv: list[str]) -> int:
         include_drafts="--include-drafts" in argv,
         need_review=bool(sections_needing_repos),
     )
-    save_cache(RESOLVED_CACHE, sorted(RESOLVED_IDS))
+    save_resolved(RESOLVED_AT)
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=1))
     else:
