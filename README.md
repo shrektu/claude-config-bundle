@@ -9,7 +9,8 @@ live setup back. Layout and module rules: `docs/ARCHITECTURE.md`; rules and hots
 
 New feature → `scalable-feature`; cleanup → `refactor-slice`; before every PR → `ship-pr`; understanding
 a repo → `domain-map`. Static checks: aislop (global hooks; per repo a `.aislop/config.yml` from
-`claude/templates/aislop-config.yml`) and dupehound.
+`claude/templates/aislop-config.yml`), `slop_extra` (magic numbers, dynamic getattr; hook and
+ship-pr gate), and dupehound.
 
 ## Requirements
 
