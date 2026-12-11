@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.util
+import io
 import json
 import re
 import subprocess
 import sys
+import tokenize
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
@@ -112,11 +115,11 @@ def _numeric_value(node: ast.AST) -> tuple[int | float, int | None] | None:
         if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
             return node.value, None
         return None
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         if isinstance(node.operand, ast.Constant):
             val = node.operand.value
             if isinstance(val, (int, float)) and not isinstance(val, bool):
-                return -val, id(node.operand)
+                return (-val if isinstance(node.op, ast.USub) else val), id(node.operand)
     return None
 
 
@@ -190,23 +193,24 @@ def _collect_contexts(tree: ast.AST) -> AstContexts:
         elif isinstance(node, ast.ClassDef) and _is_enum_class(node):
             for stmt in node.body:
                 _collect_subtree_ids(stmt, exempt_ids)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             for default in node.args.defaults:
                 _collect_subtree_ids(default, exempt_ids)
             for kw_default in node.args.kw_defaults:
                 if kw_default is not None:
                     _collect_subtree_ids(kw_default, exempt_ids)
-            for arg in (
-                *node.args.posonlyargs,
-                *node.args.args,
-                *node.args.kwonlyargs,
-                node.args.vararg,
-                node.args.kwarg,
-            ):
-                if arg is not None and arg.annotation is not None:
-                    _collect_subtree_ids(arg.annotation, exempt_ids)
-            if node.returns is not None:
-                _collect_subtree_ids(node.returns, exempt_ids)
+            if not isinstance(node, ast.Lambda):
+                for arg in (
+                    *node.args.posonlyargs,
+                    *node.args.args,
+                    *node.args.kwonlyargs,
+                    node.args.vararg,
+                    node.args.kwarg,
+                ):
+                    if arg is not None and arg.annotation is not None:
+                        _collect_subtree_ids(arg.annotation, exempt_ids)
+                if node.returns is not None:
+                    _collect_subtree_ids(node.returns, exempt_ids)
         elif isinstance(node, ast.Compare):
             compare_ids.add(id(node.left))
             for comp in node.comparators:
@@ -220,7 +224,7 @@ def _collect_contexts(tree: ast.AST) -> AstContexts:
                     _collect_subtree_ids(arg, delay_ids)
             for kw in node.keywords:
                 _collect_subtree_ids(kw.value, call_arg_ids)
-                if kw.arg is not None and DELAY_KW_RE.search(kw.arg):
+                if is_sleep or (kw.arg is not None and DELAY_KW_RE.search(kw.arg)):
                     _collect_subtree_ids(kw.value, delay_ids)
 
     return AstContexts(
@@ -273,8 +277,10 @@ def _dynamic_lookup_target(node: ast.Subscript) -> str | None:
 def _collect_dynamic_findings(tree: ast.AST) -> list[Finding]:
     """Collect DYN001 and DYN002 findings, skipping __getattr__-family methods."""
     findings: list[Finding] = []
+    stack: list[tuple[ast.AST, bool]] = [(tree, False)]
 
-    def visit(node: ast.AST, in_skip_fn: bool) -> None:
+    while stack:
+        node, in_skip_fn = stack.pop()
         next_skip = in_skip_fn
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if node.name in DYN_SKIP_FUNCS:
@@ -324,29 +330,46 @@ def _collect_dynamic_findings(tree: ast.AST) -> list[Finding]:
                         )
                     )
         for child in ast.iter_child_nodes(node):
-            visit(child, next_skip)
+            stack.append((child, next_skip))
 
-    visit(tree, False)
     return findings
 
 
-def _is_suppressed(finding: Finding, lines: list[str]) -> bool:
-    """Return True if the finding's source line has a matching ignore directive."""
-    if finding.line < 1 or finding.line > len(lines):
-        return False
-    line_text = lines[finding.line - 1]
-    for match in IGNORE_RE.finditer(line_text):
-        rules = {part.strip() for part in match.group(1).split(",")}
-        if finding.rule.value in rules:
-            return True
+def _comment_tokens_by_line(source: str) -> dict[int, list[str]]:
+    """Collect comment token strings keyed by 1-based line number."""
+    comments: dict[int, list[str]] = defaultdict(list)
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.COMMENT:
+                comments[tok.start[0]].append(tok.string)
+    except (tokenize.TokenError, IndentationError):
+        return {}
+    return comments
+
+
+def _is_suppressed(finding: Finding, comments: dict[int, list[str]]) -> bool:
+    """Return True if a comment on the finding's line has a matching ignore directive."""
+    for comment in comments.get(finding.line, ()):
+        for match in IGNORE_RE.finditer(comment):
+            rules = {part.strip() for part in match.group(1).split(",")}
+            if finding.rule.value in rules:
+                return True
     return False
+
+
+def _normalized_mag003_key(value: int | float) -> str:
+    """Return normalized key for MAG003 so 42 and 42.0 share one key."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
 
 
 def analyze(source: str) -> list[Finding]:
     """Analyze Python source code for magic numbers and dynamic attribute access."""
+    source = source.lstrip("\ufeff")
     try:
         tree = ast.parse(source)
-    except SyntaxError:
+    except (SyntaxError, RecursionError):
         return []
 
     ctx = _collect_contexts(tree)
@@ -403,23 +426,24 @@ def analyze(source: str) -> list[Finding]:
         if len(group) >= MIN_REPEAT_COUNT:
             group.sort(key=lambda item: (item.line, item.column))
             first = group[0]
+            key = _normalized_mag003_key(first.value)
             lines_str = ", ".join(str(item.line) for item in group)
             findings.append(
                 Finding(
                     line=first.line,
                     column=first.column,
                     rule=Rule.MAG003,
-                    key=first.key,
+                    key=key,
                     message=(
-                        f"magic number {first.key} repeated {len(group)} times "
+                        f"magic number {key} repeated {len(group)} times "
                         f"(lines {lines_str}); name it as a constant"
                     ),
                 )
             )
 
     findings.extend(_collect_dynamic_findings(tree))
-    source_lines = source.splitlines()
-    filtered = [f for f in findings if not _is_suppressed(f, source_lines)]
+    comments = _comment_tokens_by_line(source)
+    filtered = [f for f in findings if not _is_suppressed(f, comments)]
     filtered.sort(key=lambda f: (f.line, f.column, f.rule.value))
     return filtered
 
@@ -451,13 +475,12 @@ def new_findings(before: str, after: str) -> list[Finding]:
     return result
 
 
-def _git_output(cwd: Path, *args: str) -> str | None:
-    """Run git in cwd and return stdout, or None on failure."""
+def _git_bytes(cwd: Path, *args: str) -> bytes | None:
+    """Run git in cwd and return stdout bytes, or None on failure."""
     try:
         res = subprocess.run(
             ["git", "-C", str(cwd), *args],
             capture_output=True,
-            text=True,
             check=False,
         )
     except OSError:
@@ -465,6 +488,22 @@ def _git_output(cwd: Path, *args: str) -> str | None:
     if res.returncode != 0:
         return None
     return res.stdout
+
+
+def _git_output(cwd: Path, *args: str) -> str | None:
+    """Run git in cwd and return UTF-8 stdout, or None on failure."""
+    raw = _git_bytes(cwd, *args)
+    if raw is None:
+        return None
+    return raw.decode("utf-8", errors="replace")
+
+
+def _decode_python_bytes(raw: bytes) -> str:
+    """Decode Python source bytes honoring PEP 263 cookies and BOM."""
+    try:
+        return importlib.util.decode_source(raw)
+    except (SyntaxError, UnicodeDecodeError):
+        return raw.decode("utf-8", errors="replace")
 
 
 def _format_finding(path_str: str, finding: Finding) -> str:
@@ -479,7 +518,7 @@ def _run_check_files(files: list[str]) -> int:
         path = Path(raw)
         if path.suffix != ".py" or not path.is_file() or is_test_file(path):
             continue
-        source = path.read_text(encoding="utf-8", errors="replace")
+        source = _decode_python_bytes(path.read_bytes())
         for finding in analyze(source):
             print(_format_finding(raw, finding))
             exit_code = 1
@@ -499,27 +538,55 @@ def _run_check_changes(base: str) -> int:
         return EXIT_ERROR
     merge_base = merge_base_raw.strip()
 
-    diff_raw = _git_output(
-        repo_root, "diff", "--name-only", "--diff-filter=ACMR", merge_base
+    diff_raw = _git_bytes(
+        repo_root, "diff", "-z", "--name-status", "-M", "--diff-filter=ACMR", merge_base
     )
-    untracked_raw = _git_output(repo_root, "ls-files", "--others", "--exclude-standard")
+    if diff_raw is None:
+        print("slop-extra: git diff failed", file=sys.stderr)
+        return EXIT_ERROR
+    untracked_raw = _git_bytes(
+        repo_root, "ls-files", "-z", "--others", "--exclude-standard"
+    )
+    if untracked_raw is None:
+        print("slop-extra: git ls-files failed", file=sys.stderr)
+        return EXIT_ERROR
 
-    rel_paths: list[str] = []
-    seen: set[str] = set()
-    for block in (diff_raw or "", untracked_raw or ""):
-        for line in block.splitlines():
-            rel = line.strip()
-            if rel and rel.endswith(".py") and rel not in seen:
-                seen.add(rel)
-                rel_paths.append(rel)
+    baseline_by_path: dict[str, str | None] = {}
+    tokens = [t.decode("utf-8", errors="surrogateescape") for t in diff_raw.split(b"\0") if t]
+    idx = 0
+    while idx < len(tokens):
+        status = tokens[idx]
+        idx += 1
+        if status.startswith("R") and idx + 1 < len(tokens):
+            old_rel, new_rel = tokens[idx], tokens[idx + 1]
+            idx += 2
+            if new_rel.endswith(".py"):
+                baseline_by_path[new_rel] = old_rel
+        elif idx < len(tokens):
+            rel = tokens[idx]
+            idx += 1
+            if rel.endswith(".py"):
+                baseline_by_path[rel] = rel
+
+    for raw_rel in untracked_raw.split(b"\0"):
+        if raw_rel:
+            rel = raw_rel.decode("utf-8", errors="surrogateescape")
+            if rel.endswith(".py") and rel not in baseline_by_path:
+                baseline_by_path[rel] = None
 
     exit_code = 0
-    for rel in sorted(rel_paths):
+    for rel in sorted(baseline_by_path):
         full = repo_root / rel
         if not full.is_file() or is_test_file(Path(rel)):
             continue
-        after = full.read_text(encoding="utf-8", errors="replace")
-        before = _git_output(repo_root, "show", f"{merge_base}:{rel}") or ""
+        after = _decode_python_bytes(full.read_bytes())
+        base_rel = baseline_by_path[rel]
+        before_bytes = (
+            _git_bytes(repo_root, "show", f"{merge_base}:{base_rel}")
+            if base_rel is not None
+            else None
+        )
+        before = _decode_python_bytes(before_bytes) if before_bytes is not None else ""
         for finding in new_findings(before, after):
             print(_format_finding(rel, finding))
             exit_code = 1
@@ -562,13 +629,14 @@ def _run_hook() -> int:
             rel = path.resolve().relative_to(repo_root.resolve())
             display_path = str(rel)
             check_path = rel
-            before = _git_output(repo_root, "show", f"HEAD:{rel.as_posix()}") or ""
+            before_bytes = _git_bytes(repo_root, "show", f"HEAD:{rel.as_posix()}")
+            before = _decode_python_bytes(before_bytes) if before_bytes is not None else ""
         except ValueError:
             before = ""
     if is_test_file(check_path):
         return 0
 
-    after = path.read_text(encoding="utf-8", errors="replace")
+    after = _decode_python_bytes(path.read_bytes())
 
     findings = new_findings(before, after)
     if not findings:

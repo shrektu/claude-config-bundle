@@ -12,32 +12,37 @@ SCRIPT = Path(__file__).resolve().parent / "slop_extra.py"
 
 
 def test_flagged_sample() -> None:
-    source = """
+    source = (
+        "\ufeff"
+        + """
 import time
 import requests
 
 def f(x, u, obj, name, field, v, key, xs):
-    if x > 42:
+    if x > +42:
         pass
     _ = any(y > 99 for y in xs)
     time.sleep(0.5)
+    custom_sleep(seconds=45)
     requests.get(u, timeout=30)
-    a = 7 + 1
-    b = 7 + 2
-    c = 7 + 3
+    a = 42.0 + 1
+    b = 42 + 2
+    c = 42.0 + 3
     getattr(obj, name)
     setattr(obj, field, v)
-    getattr(obj, "a", None)
+    getattr(obj, "a", "slop-extra: ignore[DYN002]")
     return vars(obj)[key]
 """
+    )
     got = Counter((f.rule, f.key) for f in analyze(source))
     expected = Counter(
         {
             (Rule.MAG001, "42"): 1,
             (Rule.MAG001, "99"): 1,
             (Rule.MAG002, "0.5"): 1,
+            (Rule.MAG002, "45"): 1,
             (Rule.MAG002, "30"): 1,
-            (Rule.MAG003, "7"): 1,
+            (Rule.MAG003, "42"): 1,
             (Rule.DYN001, "getattr"): 1,
             (Rule.DYN001, "setattr"): 1,
             (Rule.DYN002, "getattr"): 1,
@@ -72,6 +77,7 @@ def f(x, v, seconds, amount, t, n, obj, name, delays, retries: int = 5):
     Button(width=120, height=40)
     time.sleep(1)
     time.sleep(delays[2])
+    _ = [lambda x=42: x, lambda x=42: x, lambda x=42: x]
     if n == 0:
         pass
     getattr(obj, "name")
@@ -129,3 +135,30 @@ def test_hook_mode(tmp_path: Path) -> None:
         check=False,
     )
     assert res_bad_base.returncode == 2
+
+
+def test_gate_rename_and_non_ascii(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    old_file = tmp_path / "old.py"
+    old_file.write_text("if x > 42:\n    pass\n", encoding="utf-8")
+    subprocess.run(["git", "add", "old.py"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True)
+
+    subprocess.run(["git", "mv", "old.py", "renamed.py"], cwd=tmp_path, check=True)
+    cafe = tmp_path / "café.py"
+    cafe.write_text("if y > 77:\n    pass\n", encoding="utf-8")
+
+    res = subprocess.run(
+        [sys.executable, str(SCRIPT), "check", "--changes", "--base", "main"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 1
+    assert "café.py" in res.stdout
+    assert "renamed.py" not in res.stdout
