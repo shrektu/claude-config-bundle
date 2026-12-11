@@ -21,14 +21,28 @@ case ${1:-} in -h|--help) usage; exit 0 ;; esac
 HERE=$(cd "$(dirname "$0")" && pwd)
 STAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP=$HOME/.claude/backups/bundle-$STAMP
-CODEX_BIN=$(command -v codex || true)
+find_codex() {
+  local cand env_file="$HOME/.claude/mcp/codex-worker/.env" env_bin=""
+  if [ -f "$env_file" ]; then
+    env_bin=$(sed -n 's/^CODEX_BIN=//p' "$env_file" | head -n 1)
+  fi
+  for cand in "${CODEX_BIN:-}" "$(command -v codex || true)" "$env_bin" \
+    "$HOME/.local/bin/codex" "$HOME/.npm-global/bin/codex"; do
+    if [ -n "$cand" ] && [ -x "$cand" ]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+  return 0
+}
+CODEX_BIN=$(find_codex)
 AGY_BIN=$(command -v agy || true)
 AGY_BIN_MISSING=0
 if [ -z "$AGY_BIN" ]; then AGY_BIN=$HOME/.local/bin/agy; AGY_BIN_MISSING=1; fi
 AGY_PYTHON_OK=1
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' || AGY_PYTHON_OK=0
 CLAUDE_JSON_BACKED_UP=0
-[ -n "$CODEX_BIN" ] || { echo "codex CLI not found on PATH - install it first (https://chatgpt.com/codex/install.sh)"; exit 1; }
+[ -n "$CODEX_BIN" ] || { echo "codex CLI not found (PATH, ~/.claude/mcp/codex-worker/.env, ~/.local/bin, ~/.npm-global/bin) - install it (https://chatgpt.com/codex/install.sh) or run with CODEX_BIN=/path/to/codex"; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required"; exit 1; }
 BACKUPS_KEPT=5
 CHANGED=0

@@ -637,6 +637,16 @@ for problem in problems:
 sys.exit(1 if problems else 0)
 PY
 
+H8=$WORK/home8
+mkdir -p "$H8/.local/bin"
+stub_venv "$H8"
+printf '#!/bin/sh\necho "codex-cli 0.0.0-test"\n' > "$H8/.local/bin/codex"
+chmod 755 "$H8/.local/bin/codex"
+rm -f "$SYSBIN/codex"
+run_install "$H8" "$ROOT/install.sh" "$WORK/install-codex-local.log" "$SYSBIN"
+check "install with codex only in ~/.local/bin, exit status (see $WORK/install-codex-local.log)" $?
+check_grep "$H8/.claude/mcp/codex-worker/.env" "CODEX_BIN=$H8/.local/bin/codex" "codex-worker .env: CODEX_BIN from ~/.local/bin"
+
 echo "checks: $CHECKS, FAILURES: $FAILURES"
 if [ "$FAILURES" != 0 ]; then
   echo "logs kept in $WORK"
