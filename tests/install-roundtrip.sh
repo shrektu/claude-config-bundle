@@ -243,18 +243,16 @@ for wanted in ("Agent(implementer)", "Agent(codex-runner)", "Bash(ls*)",
         problems.append(f"missing allow {wanted}")
 if settings.get("autoMode", {}).get("environment") != "local":
     problems.append("autoMode lost")
-plugins = settings.get("enabledPlugins", {})
-if plugins.get("local-only@some-market") is not True:
-    problems.append("local enabledPlugins entry lost")
-for name, expected in bundle.get("enabledPlugins", {}).items():
-    if plugins.get(name) != expected:
-        problems.append(f"enabledPlugins[{name!r}]={plugins.get(name)!r}, expected {expected!r}")
-markets = settings.get("extraKnownMarketplaces", {})
-if "local-market" not in markets:
-    problems.append("local extraKnownMarketplaces entry lost")
-for name, expected in bundle.get("extraKnownMarketplaces", {}).items():
-    if markets.get(name) != expected:
-        problems.append(f"extraKnownMarketplaces[{name!r}]={markets.get(name)!r}, expected {expected!r}")
+for key, local_name, local_value in (
+    ("enabledPlugins", "local-only@some-market", True),
+    ("extraKnownMarketplaces", "local-market", {"source": {"source": "github", "repo": "example/local-market"}}),
+):
+    section = settings.get(key, {})
+    if section.get(local_name) != local_value:
+        problems.append(f"local {key} entry lost")
+    for name, expected in bundle.get(key, {}).items():
+        if section.get(name) != expected:
+            problems.append(f"{key}[{name!r}]={section.get(name)!r}, expected {expected!r}")
 hooks = settings.get("hooks", {})
 wanted_count = 1
 for event, entries in bundle["hooks"].items():
