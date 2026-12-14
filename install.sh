@@ -83,6 +83,7 @@ install_raw() {
 
 list_bundle_files() {
   local dir=$1 prefix="" rel p
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
   if prefix=$(git -C "$HERE" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ]; then
     rel=${dir#"$HERE"/}
     while IFS= read -r -d '' p; do
