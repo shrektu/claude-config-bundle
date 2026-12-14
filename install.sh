@@ -263,7 +263,8 @@ for key, value in bundle.items():
             hooks[event] = list(entries) + local_only
         merged["hooks"] = hooks
     elif key in ("enabledPlugins", "extraKnownMarketplaces"):
-        merged[key] = {**(local.get(key) or {}), **value}
+        current = local.get(key)
+        merged[key] = {**(current if isinstance(current, dict) else {}), **value}
     elif key == "autoMode":
         merged.setdefault("autoMode", value)
     else:
