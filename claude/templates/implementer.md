@@ -62,8 +62,8 @@ files. Leave all work in the working tree; the orchestrator commits. A revert se
 Once each; a check you cannot make green goes into the report with the reason:
 1. the tests you added and the existing tests whose logic you changed, never the whole suite unless asked;
 2. the repo's own typecheck, unfiltered;
-3. last, `aislop fix --safe --changes` then `aislop scan --changes` (never `aislop fix -f`); fix what
-   the scan still lists in lines you changed, or report it.
+3. last, `aislop fix --changes` (no `--safe`, only your changes) then `aislop scan --changes`
+   (never `aislop fix -f`); fix what the scan still lists in lines you changed, or report it.
 
 ## Report
 
