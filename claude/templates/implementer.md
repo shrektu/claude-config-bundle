@@ -46,7 +46,8 @@ Three failed attempts on one failure → stop and report the hypotheses and what
 
 - No TDD. `tests: none` → write no tests. Tests come in one final delegation, after the module's logic is
   complete: a handful of tests of its business logic through its public entry points. No per-method
-  edge-case tests, no tests of implementation details, no tests for coverage.
+  edge-case tests, no tests of implementation details, no tests for coverage. Only a refactor starts with
+  the module-level characterization tests its delegation lists.
 - Expected values are hand-written literals, never computed by the code under test.
 - Assert behaviour, never only that a mock was called; never mock away what the test claims to check.
 - No production method, flag or branch that exists only for tests; wait for a condition, never a fixed sleep.
