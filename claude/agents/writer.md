@@ -56,10 +56,10 @@ comment, edit of a named own comment, or description).
    `contentFormat: markdown`; the prompt carries the approved text, which skips steps 1-3 and goes out as
    given (footer included, no `REDAKCJA:` lines), changed only by the escaping below. Jira markdown
    reads `_` and `__` as emphasis: paths, module and file names go in backtick code spans, and every `_`
-   outside code spans and fenced code blocks that is not already escaped is sent as `\_` (`__init__` →
-   `\_\_init\_\_`). Check the echoed body: nothing outside code may have turned bold or italic, or fix it
-   with one edit of that comment or description. Report `PUBLISHED: <issue URL>` with the comment id,
-   or the API error verbatim.
+   outside code spans, fenced code blocks and URLs that is not already escaped is sent as `\_` (`__init__`
+   → `\_\_init\_\_`). Check the echoed body: nothing outside code may have turned bold or italic, or fix it
+   with one edit of that comment or description. Report `PUBLISHED: <issue URL>` (with the comment id
+   for a comment), or the API error verbatim.
 6. Any error → return only `WRITER ERROR: <reason>`.
 
 Return the text (preceded by any `REDAKCJA:` lines), and after a publication one line `PUBLISHED: <url>`.
