@@ -8,10 +8,11 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 
 - Tests: the repo's own command; before a PR only the tests the PR added and those whose logic it changed.
 - Slop: `slop_extra.py check --changes --base <base>` (magic numbers, dynamic getattr), then
-  `aislop scan --changes --base <base>`, gate `aislop ci --changes --base <base>`; fixes only
-  `aislop fix --safe`, never `-f` or `aislop agent`. `fix --safe` also formats with the repo's formatter
-  config (ruff, Prettier), the same tools VS Code runs on save; keep that config in the repo. aislop hooks
-  are global (settings.json).
+  `aislop scan --changes --base <base>`, gate `aislop ci --changes --base <base>`; fixes
+  `aislop fix --changes --base <base>` (without `--safe`, only on the PR's own changes); a fix outside
+  the diff only `aislop fix --safe`; never `-f` or `aislop agent`. `aislop fix` also formats with the
+  repo's formatter config (ruff, Prettier), the same tools VS Code runs on save; keep that config in the
+  repo. aislop hooks are global (settings.json).
 - Duplicates: `dupehound check --diff <base> .`; MCP tools `check_duplication`, `scan_duplication`.
 - A repo without `.aislop/config.yml`: copy `~/.claude/templates/aislop-config.yml`, add
   `ci.failBelow` (a few points under the current score) and `ci.baseline: .aislop/ci-baseline.json`,
