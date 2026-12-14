@@ -36,8 +36,8 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 - Code: `implementer` (opencode, DeepSeek). On an OpenCode Go limit: Gemini 4 Hydrogen, effort low only,
   through `agy` (recipe `~/.cache/claude-progress/agy-implementer.md`). The delegation fields are listed
   at the end of `~/.claude/templates/implementer.md`. You never edit repo files yourself.
-- Searches: `scout`; Jira and Bitbucket reads: `atlassian`; PR, Jira and Bitbucket text: `writer`; UI
-  text: `ui-writer`.
+- Searches: `scout`; Jira and Bitbucket reads: `atlassian`; PR, Jira and Bitbucket text and its approved
+  publishing: `writer`; UI text: `ui-writer`.
 - Bug review of the diff: `codex-runner` (personal mode: `reviewer-opus`); simplification: the plugin
   agent `code-simplifier` inside `ship-pr`. Findings are input: reproduce each before routing a fix.
 - In a subagent, "you" here is the orchestrator; your agent prompt wins where it differs.
