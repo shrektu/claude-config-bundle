@@ -117,7 +117,7 @@ CHECKS=$((CHECKS + 1))
 if grep -qF "WARNING: hook interpreter" "$WORK/install1.log"; then fail "normal install warns about a hook interpreter"; fi
 
 while IFS= read -r -d '' file; do
-  [ -f "$ROOT/$file" ] || continue
+  [ -f "$ROOT/$file" ] && [ ! -L "$ROOT/$file" ] || continue
   rel=${file#claude/}
   [ "$rel" = "mcp-servers.json" ] && continue
   check_file "$H1/.claude/$rel"
