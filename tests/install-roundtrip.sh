@@ -364,12 +364,14 @@ mkdir -p "$WORK/gitbundle/claude/bin/.mypy_cache/3.13" "$WORK/gitbundle/claude/h
 printf 'stale' > "$WORK/gitbundle/claude/bin/.mypy_cache/3.13/probe.json"
 printf 'stale' > "$WORK/gitbundle/claude/hooks/.pytest_cache/v/cache/nodeids"
 printf 'untracked' > "$WORK/gitbundle/claude/bin/untracked-probe"
+printf 'untracked' > "$WORK/gitbundle/claude/mcp/agy-worker/untracked-probe.py"
 stub_venv "$WORK/home-git"
 run_install "$WORK/home-git" "$WORK/gitbundle/install.sh" "$WORK/install-git.log"
 check "install from git checkout exit status (see $WORK/install-git.log)" $?
 check_gone "$WORK/home-git/.claude/bin/.mypy_cache"
 check_gone "$WORK/home-git/.claude/hooks/.pytest_cache"
 check_gone "$WORK/home-git/.claude/bin/untracked-probe"
+check_gone "$WORK/home-git/.claude/mcp/agy-worker/untracked-probe.py"
 check_file "$WORK/home-git/.claude/hooks/git-policy.py"
 check_file "$WORK/home-git/.claude/bin/repo-facts"
 
