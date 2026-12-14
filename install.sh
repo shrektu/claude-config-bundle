@@ -7,7 +7,7 @@ are skipped. Idempotent: unchanged files are skipped, changed files are backed
 up to ~/.claude/backups/bundle-<stamp>/ before being replaced. The bundle's own install.sh, export.sh,
 README.md and retire.json are copied to ~/.claude/bundle/ verbatim, so their __HOME__ placeholders survive. retire.json is processed first (retired files
 and settings entries are backed up and removed). settings.json is MERGED (bundle wins for workflow keys, this
-machine keeps env (incl. the per-machine mode, env CLAUDE_MODE) and autoMode, allow/deny lists are unioned, hooks are replaced per event+matcher so a hook
+machine keeps env (incl. the per-machine mode, env CLAUDE_MODE) and autoMode, enabledPlugins and extraKnownMarketplaces keep local entries (bundle wins per key), allow/deny lists are unioned, hooks are replaced per event+matcher so a hook
 is never registered twice; local-only matchers stay). ~/.claude.json
 gets the codex-worker and agy-worker MCP servers, ~/.codex/config.toml gets the codex-worker block appended if missing.
 claude/lint/ruff.toml is always installed to ~/.claude/lint/ruff.toml (a changed copy is backed up first). After
@@ -278,6 +278,9 @@ for key, value in bundle.items():
                           if not isinstance(e, dict) or e.get("matcher") not in taken]
             hooks[event] = list(entries) + local_only
         merged["hooks"] = hooks
+    elif key in ("enabledPlugins", "extraKnownMarketplaces") and isinstance(value, dict):
+        current = local.get(key)
+        merged[key] = {**(current if isinstance(current, dict) else {}), **value}
     elif key == "autoMode":
         merged.setdefault("autoMode", value)
     else:

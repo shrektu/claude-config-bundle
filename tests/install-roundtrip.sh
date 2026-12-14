@@ -77,6 +77,11 @@ cat > "$H1/.claude/settings.json" <<'JSON'
   },
   "effortLevel": "xhigh",
   "autoMode": { "environment": "local" },
+  "enabledPlugins": { "local-only@some-market": true, "pyright-lsp@claude-plugins-official": false },
+  "extraKnownMarketplaces": {
+    "local-market": { "source": { "source": "github", "repo": "example/local-market" } },
+    "whatsapp-claude-plugin": { "source": { "source": "github", "repo": "example/stale-fork" } }
+  },
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash", "hooks": [ { "type": "command", "command": "python3 /old/path/git-guard.py" } ] },
@@ -239,6 +244,16 @@ for wanted in ("Agent(implementer)", "Agent(codex-runner)", "Bash(ls*)",
         problems.append(f"missing allow {wanted}")
 if settings.get("autoMode", {}).get("environment") != "local":
     problems.append("autoMode lost")
+for key, local_name, local_value in (
+    ("enabledPlugins", "local-only@some-market", True),
+    ("extraKnownMarketplaces", "local-market", {"source": {"source": "github", "repo": "example/local-market"}}),
+):
+    section = settings.get(key, {})
+    if section.get(local_name) != local_value:
+        problems.append(f"local {key} entry lost")
+    for name, expected in bundle.get(key, {}).items():
+        if section.get(name) != expected:
+            problems.append(f"{key}[{name!r}]={section.get(name)!r}, expected {expected!r}")
 hooks = settings.get("hooks", {})
 wanted_count = 1
 for event, entries in bundle["hooks"].items():
