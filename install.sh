@@ -86,7 +86,7 @@ list_bundle_files() {
   if prefix=$(git -C "$HERE" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ]; then
     rel=${dir#"$HERE"/}
     while IFS= read -r -d '' p; do
-      [ -f "$HERE/$p" ] || continue
+      [ -f "$HERE/$p" ] && [ ! -L "$HERE/$p" ] || continue
       printf '%s\0' "$HERE/$p"
     done < <(git -C "$HERE" ls-files -z -- "$rel")
   else
