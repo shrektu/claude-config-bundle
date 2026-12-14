@@ -2,7 +2,8 @@
 usage() {
   cat <<'USAGE'
 usage: ./install.sh
-Applies this bundle to the current machine. From a git checkout only tracked files are installed; otherwise caches are skipped. Idempotent: unchanged files are skipped, changed files are backed
+Applies this bundle to the current machine. From a git checkout only tracked files are installed; otherwise caches
+are skipped. Idempotent: unchanged files are skipped, changed files are backed
 up to ~/.claude/backups/bundle-<stamp>/ before being replaced. The bundle's own install.sh, export.sh,
 README.md and retire.json are copied to ~/.claude/bundle/ verbatim, so their __HOME__ placeholders survive. retire.json is processed first (retired files
 and settings entries are backed up and removed). settings.json is MERGED (bundle wins for workflow keys, this
@@ -82,7 +83,7 @@ install_raw() {
 }
 
 list_bundle_files() {
-  local dir=$1 prefix="" rel p
+  local dir=$1 prefix rel p
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
   if prefix=$(git -C "$HERE" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ]; then
     rel=${dir#"$HERE"/}
@@ -116,9 +117,8 @@ AGY_SRC=$HERE/claude/mcp/agy-worker
 AGY_DST=$HOME/.claude/mcp/agy-worker
 if [ -d "$AGY_SRC" ]; then
   while IFS= read -r -d '' f; do
-    rel=${f#"$AGY_SRC"/}
-    case "$rel" in */*) continue ;; esac
-    name=$rel
+    name=${f#"$AGY_SRC"/}
+    case "$name" in */*) continue ;; esac
     [ "$name" != allowed-remotes.txt ] || continue
     install_file "$f" "$AGY_DST/$name" "$([ "$name" = agy_worker.py ] && echo 755 || echo 644)"
   done < <(list_bundle_files "$AGY_SRC")
