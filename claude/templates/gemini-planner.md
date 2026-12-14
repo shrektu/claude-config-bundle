@@ -17,7 +17,7 @@ the plan. No gate follows: open every `reuse` file:line before the delegation go
   permission, timezone…), each with the phase whose code handles it.
 - **tests**: one final step after the whole module works: a handful of tests of its business logic
   through its public entry points, and the external boundaries that get fakes. No TDD, no per-method
-  edge-case tests.
+  edge-case tests. A refactor puts its module-level characterization tests first, before any change.
 - **milestones** (L/XL): dependent ones in order, independent ones marked as parallel.
 - **risks**, and **open questions**: every assumption that changes behaviour, compatibility, data shape,
   public API or maintenance cost, phrased so Sebastian can answer it.

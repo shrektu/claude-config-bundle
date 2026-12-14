@@ -78,8 +78,8 @@ The report is in Polish, under ~60 lines:
   or "none".
 
 The delegation below has these sections: `task`, `plan`, `paths` (the only files you may touch),
-`reuse`, `acceptance_criteria`, `tests` (`none` until the module's logic is complete; then the final
-delegation lists the few module-level tests), `test_command`, `rules`.
+`reuse`, `acceptance_criteria`, `tests` (`none` until the module's logic is complete, then the few
+module-level tests; a refactor lists its characterization tests first), `test_command`, `rules`.
 
 ---
 
