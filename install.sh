@@ -262,7 +262,7 @@ for key, value in bundle.items():
                           if not isinstance(e, dict) or e.get("matcher") not in taken]
             hooks[event] = list(entries) + local_only
         merged["hooks"] = hooks
-    elif key in ("enabledPlugins", "extraKnownMarketplaces"):
+    elif key in ("enabledPlugins", "extraKnownMarketplaces") and isinstance(value, dict):
         current = local.get(key)
         merged[key] = {**(current if isinstance(current, dict) else {}), **value}
     elif key == "autoMode":
