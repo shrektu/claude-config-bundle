@@ -77,6 +77,8 @@ cat > "$H1/.claude/settings.json" <<'JSON'
   },
   "effortLevel": "xhigh",
   "autoMode": { "environment": "local" },
+  "enabledPlugins": { "local-only@some-market": true, "pyright-lsp@claude-plugins-official": false },
+  "extraKnownMarketplaces": { "local-market": { "source": { "source": "github", "repo": "example/local-market" } } },
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash", "hooks": [ { "type": "command", "command": "python3 /old/path/git-guard.py" } ] },
@@ -238,6 +240,18 @@ for wanted in ("Agent(implementer)", "Agent(codex-runner)", "Bash(ls*)",
         problems.append(f"missing allow {wanted}")
 if settings.get("autoMode", {}).get("environment") != "local":
     problems.append("autoMode lost")
+plugins = settings.get("enabledPlugins", {})
+if plugins.get("local-only@some-market") is not True:
+    problems.append("local enabledPlugins entry lost")
+for name, expected in bundle.get("enabledPlugins", {}).items():
+    if plugins.get(name) != expected:
+        problems.append(f"enabledPlugins[{name!r}]={plugins.get(name)!r}, expected {expected!r}")
+markets = settings.get("extraKnownMarketplaces", {})
+if "local-market" not in markets:
+    problems.append("local extraKnownMarketplaces entry lost")
+for name in bundle.get("extraKnownMarketplaces", {}):
+    if name not in markets:
+        problems.append(f"bundle extraKnownMarketplaces[{name!r}] missing")
 hooks = settings.get("hooks", {})
 wanted_count = 1
 for event, entries in bundle["hooks"].items():

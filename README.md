@@ -36,7 +36,7 @@ git clone git@github.com:shrektu/claude-config-bundle.git ~/claude-config-bundle
 ```
 
 Run it from a normal terminal, not inside a Claude Code session (its classifier blocks writes to
-`settings.json`). It merges `settings.json`, keeps the machine's `env` and `autoMode`, removes what
+`settings.json`). It merges `settings.json`, keeps the machine's `env`, `autoMode`, and local `enabledPlugins`/`extraKnownMarketplaces` (bundle wins per key), removes what
 `retire.json` lists (with a backup in `~/.claude/backups/bundle-*`, 5 newest kept) and is safe to re-run.
 Restart Claude Code afterwards.
 
