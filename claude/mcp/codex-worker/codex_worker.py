@@ -237,7 +237,7 @@ def build_code_prompt(
 ) -> str:
     return f"""
 Read-only code review. Report BUGS only.
-Bug: wrong behaviour, crash, data loss or corruption, security hole, broken contract with a caller, or a bug fix without a test that fails without it.
+Bug: wrong behaviour, crash, data loss or corruption, security hole, or broken contract with a caller.
 Never report: style, naming, comments, formatting, refactors, alternative designs or solutions, "could/consider" suggestions, performance unless it is a defect.
 Read only the changed code and what it directly calls or is called by. Do not scan the repo. The change is below; do not re-fetch it. Run a command only when one short check settles a real doubt. Never edit anything.
 

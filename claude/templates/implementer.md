@@ -44,8 +44,9 @@ Three failed attempts on one failure → stop and report the hypotheses and what
 
 ## Tests
 
-- Only what the delegation's `tests` asks for, written at the end: a few short tests of the minimal
-  business core. Test behaviour, never implementation details; no tests for coverage.
+- No TDD. `tests: none` → write no tests. Tests come in one final delegation, after the module's logic is
+  complete: a handful of tests of its business logic through its public entry points. No per-method
+  edge-case tests, no tests of implementation details, no tests for coverage.
 - Expected values are hand-written literals, never computed by the code under test.
 - Assert behaviour, never only that a mock was called; never mock away what the test claims to check.
 - No production method, flag or branch that exists only for tests; wait for a condition, never a fixed sleep.
@@ -76,7 +77,8 @@ The report is in Polish, under ~60 lines:
   or "none".
 
 The delegation below has these sections: `task`, `plan`, `paths` (the only files you may touch),
-`reuse`, `acceptance_criteria`, `tests`, `test_command`, `rules`.
+`reuse`, `acceptance_criteria`, `tests` (`none` until the module's logic is complete; then the final
+delegation lists the few module-level tests), `test_command`, `rules`.
 
 ---
 

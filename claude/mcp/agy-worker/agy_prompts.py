@@ -128,11 +128,11 @@ keys, and do not explain anything."""
 CODE_REVIEW_INSTRUCTIONS = """\
 The change under review is {diff}. Review it for bugs
 only. A bug is wrong behaviour, a crash, data
-loss or corruption, a security hole, a broken contract with a caller, or a
-bug fix without a test that fails without it. Never report style, naming,
-comments, formatting, refactors, alternative designs, suggestions phrased
-as "could" or "consider", or performance unless it is a defect. Read only
-the changed code and what it directly calls or is called by."""
+loss or corruption, a security hole, or a broken contract with a caller.
+Never report style, naming, comments, formatting, refactors, alternative
+designs, suggestions phrased as "could" or "consider", or performance
+unless it is a defect. Read only the changed code and what it directly
+calls or is called by."""
 
 INLINE_DIFF_SOURCE = "the unified diff below"
 ATTACHED_DIFF_SOURCE = "the unified diff in {path}"
