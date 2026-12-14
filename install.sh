@@ -2,7 +2,8 @@
 usage() {
   cat <<'USAGE'
 usage: ./install.sh
-Applies this bundle to the current machine. Idempotent: unchanged files are skipped, changed files are backed
+Applies this bundle to the current machine. From a git checkout only tracked files are installed; otherwise caches
+are skipped. Idempotent: unchanged files are skipped, changed files are backed
 up to ~/.claude/backups/bundle-<stamp>/ before being replaced. The bundle's own install.sh, export.sh,
 README.md and retire.json are copied to ~/.claude/bundle/ verbatim, so their __HOME__ placeholders survive. retire.json is processed first (retired files
 and settings entries are backed up and removed). settings.json is MERGED (bundle wins for workflow keys, this
@@ -81,16 +82,30 @@ install_raw() {
   CHANGED=$((CHANGED + 1))
 }
 
+list_bundle_files() {
+  local dir=$1 prefix rel p
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+  if prefix=$(git -C "$HERE" rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ]; then
+    rel=${dir#"$HERE"/}
+    while IFS= read -r -d '' p; do
+      [ -f "$HERE/$p" ] && [ ! -L "$HERE/$p" ] || continue
+      printf '%s\0' "$HERE/$p"
+    done < <(git -C "$HERE" ls-files -z -- "$rel")
+  else
+    find "$dir" \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .hypothesis -o -name .ruff_cache \) -prune -o -type f ! -name '*.pyc' -print0
+  fi
+}
+
 mkdir -p "$HOME/.claude/backups" "$HOME/.codex"
 install_file "$HERE/claude/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 install_file "$HERE/claude/statusline-command.sh" "$HOME/.claude/statusline-command.sh" 755
 for d in agents skills prompts templates; do
   [ -d "$HERE/claude/$d" ] || continue
-  while IFS= read -r -d '' f; do install_file "$f" "$HOME/.claude/$d/${f#"$HERE"/claude/$d/}"; done < <(find "$HERE/claude/$d" -name __pycache__ -prune -o -type f ! -name '*.pyc' -print0)
+  while IFS= read -r -d '' f; do install_file "$f" "$HOME/.claude/$d/${f#"$HERE"/claude/$d/}"; done < <(list_bundle_files "$HERE/claude/$d")
 done
 for d in bin hooks; do
   [ -d "$HERE/claude/$d" ] || continue
-  while IFS= read -r -d '' f; do install_file "$f" "$HOME/.claude/$d/${f#"$HERE"/claude/$d/}" 755; done < <(find "$HERE/claude/$d" -name __pycache__ -prune -o -type f ! -name '*.pyc' -print0)
+  while IFS= read -r -d '' f; do install_file "$f" "$HOME/.claude/$d/${f#"$HERE"/claude/$d/}" 755; done < <(list_bundle_files "$HERE/claude/$d")
 done
 [ ! -f "$HERE/claude/lint/ruff.toml" ] || install_file "$HERE/claude/lint/ruff.toml" "$HOME/.claude/lint/ruff.toml"
 install_file "$HERE/claude/mcp/codex-worker/codex_worker.py" "$HOME/.claude/mcp/codex-worker/codex_worker.py" 755
@@ -102,10 +117,11 @@ AGY_SRC=$HERE/claude/mcp/agy-worker
 AGY_DST=$HOME/.claude/mcp/agy-worker
 if [ -d "$AGY_SRC" ]; then
   while IFS= read -r -d '' f; do
-    name=$(basename "$f")
+    name=${f#"$AGY_SRC"/}
+    case "$name" in */*) continue ;; esac
     [ "$name" != allowed-remotes.txt ] || continue
     install_file "$f" "$AGY_DST/$name" "$([ "$name" = agy_worker.py ] && echo 755 || echo 644)"
-  done < <(find "$AGY_SRC" -maxdepth 1 -type f -print0)
+  done < <(list_bundle_files "$AGY_SRC")
   if [ ! -e "$AGY_DST/allowed-remotes.txt" ]; then
     install_file "$AGY_SRC/allowed-remotes.txt" "$AGY_DST/allowed-remotes.txt"
   elif ! cmp -s "$AGY_SRC/allowed-remotes.txt" "$AGY_DST/allowed-remotes.txt"; then

@@ -117,10 +117,11 @@ CHECKS=$((CHECKS + 1))
 if grep -qF "WARNING: hook interpreter" "$WORK/install1.log"; then fail "normal install warns about a hook interpreter"; fi
 
 while IFS= read -r -d '' file; do
-  rel=${file#"$ROOT"/claude/}
+  [ -f "$ROOT/$file" ] && [ ! -L "$ROOT/$file" ] || continue
+  rel=${file#claude/}
   [ "$rel" = "mcp-servers.json" ] && continue
   check_file "$H1/.claude/$rel"
-done < <(find "$ROOT/claude" -path '*/__pycache__' -prune -o -type f -print0)
+done < <(git -C "$ROOT" ls-files -z -- claude)
 check_file "$H1/.claude/bundle/retire.json"
 check_file "$H1/.claude/bundle/install.sh"
 check_file "$H1/.codex/AGENTS.md"
@@ -323,18 +324,28 @@ check_gone "$PINNED_EXPORTED.tar.gz"
 
 check_file "$EXPORTED/claude/templates/implementer.md"
 
-mkdir -p "$EXPORTED/claude/bin/__pycache__" "$EXPORTED/claude/hooks/__pycache__"
+mkdir -p "$EXPORTED/claude/bin/__pycache__" "$EXPORTED/claude/hooks/__pycache__" \
+  "$EXPORTED/claude/bin/.mypy_cache/3.13" "$EXPORTED/claude/hooks/.pytest_cache/v/cache" \
+  "$EXPORTED/claude/skills/.hypothesis/examples" "$EXPORTED/claude/bin/.ruff_cache/0.1"
 printf 'stale' > "$EXPORTED/claude/bin/__pycache__/probe.cpython-314.pyc"
 printf 'stale' > "$EXPORTED/claude/hooks/stray.pyc"
+printf 'stale' > "$EXPORTED/claude/bin/.mypy_cache/3.13/probe.json"
+printf 'stale' > "$EXPORTED/claude/hooks/.pytest_cache/v/cache/nodeids"
+printf 'stale' > "$EXPORTED/claude/skills/.hypothesis/examples/x"
+printf 'stale' > "$EXPORTED/claude/bin/.ruff_cache/0.1/x"
 run_install "$H2" "$EXPORTED/install.sh" "$WORK/install3.log"
 check "install from export exit status (see $WORK/install3.log)" $?
 check_gone "$H2/.claude/bin/__pycache__/probe.cpython-314.pyc"
 check_gone "$H2/.claude/hooks/stray.pyc"
+check_gone "$H2/.claude/bin/.mypy_cache/3.13/probe.json"
+check_gone "$H2/.claude/hooks/.pytest_cache/v/cache/nodeids"
+check_gone "$H2/.claude/skills/.hypothesis/examples/x"
+check_gone "$H2/.claude/bin/.ruff_cache/0.1/x"
 while IFS= read -r -d '' file; do
   rel=${file#"$EXPORTED"/claude/}
   [ "$rel" = "mcp-servers.json" ] && continue
   check_file "$H2/.claude/$rel"
-done < <(find "$EXPORTED/claude" -path '*/__pycache__' -prune -o -type f ! -name '*.pyc' -print0)
+done < <(find "$EXPORTED/claude" \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .hypothesis -o -name .ruff_cache \) -prune -o -type f ! -name '*.pyc' -print0)
 check_file "$H2/.claude/templates/implementer.md"
 check_file "$H2/.claude/hooks/git-policy.py"
 check_file "$H2/.claude/bundle/retire.json"
@@ -343,6 +354,26 @@ check_grep "$H2/.claude/settings.json" "$H2/.claude/hooks/git-guard.py" "second 
 check_grep "$WORK/install3.log" "mode: work (default; set env CLAUDE_MODE=personal on a private machine)" "fresh home: work mode line"
 CHECKS=$((CHECKS + 1))
 if grep -qF CLAUDE_MODE "$H2/.claude/settings.json"; then fail "fresh home got a CLAUDE_MODE key"; fi
+
+mkdir -p "$WORK/gitbundle" "$WORK/home-git"
+cp -a "$ROOT/install.sh" "$ROOT/export.sh" "$ROOT/retire.json" "$ROOT/README.md" "$ROOT/codex" "$ROOT/claude" "$WORK/gitbundle/"
+find "$WORK/gitbundle" -type d \( -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .hypothesis -o -name .ruff_cache \) -exec rm -rf {} +
+git -C "$WORK/gitbundle" init -q
+git -C "$WORK/gitbundle" add -A
+mkdir -p "$WORK/gitbundle/claude/bin/.mypy_cache/3.13" "$WORK/gitbundle/claude/hooks/.pytest_cache/v/cache"
+printf 'stale' > "$WORK/gitbundle/claude/bin/.mypy_cache/3.13/probe.json"
+printf 'stale' > "$WORK/gitbundle/claude/hooks/.pytest_cache/v/cache/nodeids"
+printf 'untracked' > "$WORK/gitbundle/claude/bin/untracked-probe"
+printf 'untracked' > "$WORK/gitbundle/claude/mcp/agy-worker/untracked-probe.py"
+stub_venv "$WORK/home-git"
+run_install "$WORK/home-git" "$WORK/gitbundle/install.sh" "$WORK/install-git.log"
+check "install from git checkout exit status (see $WORK/install-git.log)" $?
+check_gone "$WORK/home-git/.claude/bin/.mypy_cache"
+check_gone "$WORK/home-git/.claude/hooks/.pytest_cache"
+check_gone "$WORK/home-git/.claude/bin/untracked-probe"
+check_gone "$WORK/home-git/.claude/mcp/agy-worker/untracked-probe.py"
+check_file "$WORK/home-git/.claude/hooks/git-policy.py"
+check_file "$WORK/home-git/.claude/bin/repo-facts"
 
 mkdir -p "$WORK/home-uv" "$WORK/home-none" "$WORK/home-ruff"
 for home in home-uv home-none home-ruff; do stub_venv "$WORK/$home"; done
