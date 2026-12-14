@@ -44,8 +44,9 @@ the stack and versions, and the repo's `docs/ARCHITECTURE.md` and `docs/DOMAIN_M
 
 ## Rules
 
-- Unit tests only at the end of a feature: a few short tests of the minimal business core; never tests
-  of implementation details or tests for coverage.
+- Tests only after the whole logical module works: then a few tests of its business logic through its
+  public entry points. No TDD, no per-method edge-case tests, no tests of implementation details or for
+  coverage. A refactor starts with module-level characterization tests (skill `refactor-slice`).
 - Zero comments in code (directives such as noqa, type: ignore and shebangs are fine).
 - Fully annotated signatures, no `Any` or `cast` over a known type; known data shapes are typed models
   (dataclass, Pydantic, TypedDict, StrEnum), never raw dicts or tuple indexes.
