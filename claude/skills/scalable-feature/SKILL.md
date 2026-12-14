@@ -41,6 +41,6 @@ Dla `git diff` odpowiedz z plik:linia:
 3. **Granice:** czy są importy łamiące reguły zależności lub sięgające do wnętrza innego modułu?
 4. **Złożoność:** czy ten sam efekt da się osiągnąć krócej? Zbędne warstwy, typy pośrednie, wrappery, nieużywane parametry, defensywne sprawdzenia rzeczy niemożliwych.
 5. **Skalowalność:** czy dodanie kolejnego podobnego przypadku (typ, status, kanał, dostawca) to zmiana w jednym miejscu, czy w wielu?
-6. **Testy:** czy to kilka testów logiki całego modułu przez publiczne wejścia? Testy pojedynczych metod, edge-case'ów, szczegółów implementacji i dla pokrycia usuń.
+6. **Testy:** czy to kilka testów logiki całego modułu przez publiczne wejścia? Testy edge-case'ów pojedynczych metod, szczegółów implementacji i dla pokrycia usuń.
 
 Popraw problemy, potem krótko podsumuj. Jeśli ARCHITECTURE.md okazało się nieaktualne, zaproponuj zmianę. Przed otwarciem PR użyj skilla ship-pr.
